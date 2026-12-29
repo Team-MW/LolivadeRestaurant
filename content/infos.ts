@@ -6,8 +6,11 @@ const { adresse, telephone, liens } = restaurant;
 
 export const adresseComplete = adresse.rue && adresse.ville ? `${adresse.rue}, ${adresse.codePostal} ${adresse.ville}`.replace(/\s+/g, " ") : "";
 
-/** Numéro au format international pour les liens tel: et sms: (numéros français). */
+/** Numéro au format international pour les liens d’appel et de SMS (numéros français). */
 export const telephoneLien = telephone ? telephone.replace(/[^\d+]/g, "").replace(/^0/, "+33") : "";
+
+/** Un téléphone fixe ne reçoit pas de SMS. */
+export const telephoneMobile = /^\+33[67]/.test(telephoneLien);
 
 export const itineraire =
   liens.googleMaps || (adresseComplete ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${restaurant.nom}, ${adresseComplete}`)}` : "");

@@ -5,7 +5,7 @@ import { ACompleter } from "../a-completer";
 import { Decor } from "../decor";
 import { Titre } from "../titre";
 import styles from "./accueil.module.css";
-import { Horaires } from "./horaires";
+import { Horaires, JoursParticuliers } from "./horaires";
 
 export function Venir() {
   const { adresse, telephone, email } = restaurant;
@@ -55,6 +55,7 @@ export function Venir() {
             <h3>Horaires</h3>
             <Horaires />
           </div>
+          <JoursParticuliers />
         </div>
       </div>
     </section>

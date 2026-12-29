@@ -15,6 +15,8 @@ export interface SkinUniforms {
   uFront: { value: number };
   /** Onde de l’impact : rayon, amplitude, creux central. */
   uRipple: { value: THREE.Vector3 };
+  /** L’olive au centre : instants d’arrivée et de départ. */
+  uLeaving: { value: THREE.Vector2 };
 }
 
 /** Partagé par les sommets et les pixels : épaisseur du fromage et empreinte de la roulette. */
@@ -66,7 +68,10 @@ along.y += waveSlope * stretch;
 vec3 around = mix(vec3(-position.z, 0., position.x), aAround1, grown);
 vec3 objectNormal = normalize(cross(around, along) + vec3(0., 1e-6, 0.));
 if (abs(aPart.x) > 1.5) objectNormal = vec3(0., -1., 0.);
-else if (abs(aPart.x) > .5) objectNormal = aPart.x * vec3(-outward.z, 0., outward.x);
+else if (abs(aPart.x) > .5) {
+  objectNormal = aPart.x * vec3(-outward.z, 0., outward.x);
+  vNormalMapUv = vRoughnessMapUv = vec2(length(aPizza.xz), aPizza.y) * uFoilRepeat;
+}
 `;
 
 const VERTEX_PLACE = /* glsl */ `
@@ -88,13 +93,14 @@ varying vec4 vZone;
 varying vec2 vFlat;
 varying float vBehind;
 uniform mat3 normalMatrix;
+uniform vec2 uLeaving; // l’olive : instants d’arrivée et de départ
 uniform vec3 uJaune, uClair, uRose, uCuivre, uBlanc, uBrule;
 ${NOISE_GLSL}
 ${SHAPE_GLSL}
 
 vec3 skinTint;
 vec2 skinSlope;
-float skinSatin, skinFoil, skinShade, skinCream, skinGloss, skinBounce;
+float skinSatin, skinFoil, skinFold, skinShade, skinCream, skinGloss, skinBounce;
 
 // bruit de gradient : x = valeur, yz = pente exacte
 vec3 swell(vec2 p) {
@@ -134,6 +140,7 @@ void dressTop() {
   skinTint = mix(uJaune, uClair, .5 + broad.x * .5);
   skinSatin = .42;
   skinFoil = .4;
+  skinFold = 1.;
   skinShade = 1.;
   skinCream = 0.;
   skinGloss = 0.;
@@ -163,13 +170,14 @@ void dressTop() {
   float tide = vBehind - .22 + (broad.x * .22 + middle.x * .05) * smoothstep(.0, 1.2, length(c));
   float spread = smoothstep(.0, .025, tide);
   float sauce = (1. - onCrust) * spread;
-  float pulp = clamp(.4 + broad.x * .5 + middle.x * .7, 0., 1.);
+  float pulp = clamp(.35 + broad.x * .5 + middle.x * .4 + fine.x * .5, 0., 1.);
   float thin = (1. - smoothstep(.0, .10, .135 - shore)) * bake;
   skinTint = mix(skinTint, mix(uCuivre * .82, uRose, pulp * .5) * (1. - thin * .5), sauce);
   skinSatin = mix(skinSatin, .52, sauce);
-  skinGloss = sauce * .55;
-  skinFoil = mix(skinFoil, .25, sauce);
-  skinSlope = mix(skinSlope, broad.yz * .05 + middle.yz * .15 + fine.yz * .10, sauce);
+  skinGloss = sauce * .5;
+  skinFoil = mix(skinFoil, .95, sauce);
+  skinFold = 1. + 1.3 * sauce;
+  skinSlope = mix(skinSlope, broad.yz * .06 + middle.yz * .07 + fine.yz * .03, sauce);
   // bord d’attaque de la nappe : un bourrelet qui accroche la lumière
   skinSlope -= normalize(c + 1e-5) * .55 * exp(-pow((tide - .035) / .035, 2.)) * (1. - onCrust);
 
@@ -182,15 +190,18 @@ void dressTop() {
   skinTint = mix(skinTint, mix(mix(uBlanc, uClair, .22), mix(uJaune, uBrule, .3), golden * .6), cheese);
   skinSatin = mix(skinSatin, .82, cheese);
   skinGloss = mix(skinGloss, .32, cheese);
-  skinFoil = mix(skinFoil, .1, cheese);
+  skinFoil = mix(skinFoil, .05, cheese);
   skinCream = cheese;
-  skinSlope = mix(skinSlope, meltSlope(rise) * vField.yz + broad.yz * .03 + middle.yz * .008, cheese);
+  skinSlope = mix(skinSlope, meltSlope(rise) * vField.yz + broad.yz * .02, cheese);
 
   // --- ombres de contact
   float foot = shore - .125;
   skinShade *= 1. - .75 * exp(-foot * foot * (foot > 0. ? 160. : 420.)) * bake;
   skinShade *= 1. - .6 * exp(min(rise, 0.) * 16.) * (1. - cheese) * sauce;
-  skinShade *= 1. - vZone.z * smoothstep(vZone.w - .03, vZone.w, uProgress);
+  // l’ombre arrive avec la garniture ; celle de l’olive repart avec elle
+  float present = smoothstep(vZone.w - .03, vZone.w, uProgress);
+  if (vZone.w < uLeaving.x + .01) present *= 1. - smoothstep(uLeaving.y, uLeaving.y + .05, uProgress);
+  skinShade *= 1. - vZone.z * present;
   skinShade *= mix(.25, 1., smoothstep(-.12, .02, vBaked.y));
   float cut = rolled(vCut);
   skinShade *= 1. - .95 * cut * exp(-pow(vCut.x / .013, 2.));
@@ -199,23 +210,27 @@ void dressTop() {
 }
 
 void dressSide() {
-  // la coupe : mie alvéolée, filet de sauce, nappe de fromage
+  // la coupe : mie claire et alvéolée, peau dorée, puis un filet de sauce et la nappe de fromage
   float depth = (1. - vPart.y) * vPart.z;
   vec2 c = vec2(length(vBaked.xz), vBaked.y);
-  vec3 holes = blisters(c * vec2(7., 9.), .5);
-  float airy = smoothstep(.04, .3, holes.x) * smoothstep(-.09, -.02, vBaked.y) * smoothstep(.05, .1, depth);
-  float baked = 1. - smoothstep(0., .035, vBaked.y - (${BASE_Y}));
-  skinTint = mix(uClair, uBrule, baked * .8);
-  skinSatin = .46;
-  skinFoil = .4;
-  skinShade = (1. - airy * .75) * .8;
+  vec3 grain = swell(c * 11.), crumb = swell(c * 30.);
+  vec3 holes = blisters(c * vec2(6.5, 8.5) + grain.x * .3, .62), pores = blisters(c * 19. + 5., .5);
+  float inCrumb = smoothstep(.03, .06, depth) * smoothstep(.02, .045, c.y - (${BASE_Y}));
+  float airy = inCrumb * max(smoothstep(.05, .4, holes.x) * smoothstep(-.12, .02, vZone.x), smoothstep(.1, .5, pores.x) * .5);
+  skinTint = mix(uJaune, mix(uClair, uBlanc, .35), inCrumb);
+  skinTint = mix(skinTint, uBrule, (1. - smoothstep(.0, .03, c.y - (${BASE_Y}))) * .7);
+  skinSatin = .62;
+  skinFoil = .5;
+  skinFold = 1.;
+  skinShade = (1. - airy * .72) * (.86 + grain.x * .25);
   skinCream = 0.;
   skinGloss = 0.;
-  skinBounce = .35;
+  skinBounce = .8;
   skinSlope = vec2(0.);
-  float inside = 1. - smoothstep(.02, .12, vZone.x);
-  skinTint = mix(skinTint, uCuivre, inside * (1. - smoothstep(.05, .075, depth)));
-  skinTint = mix(skinTint, uBlanc, inside * smoothstep(.0, .05, vField.x - ${POOL_EDGE}) * (1. - smoothstep(.035, .05, depth)));
+  float inside = 1. - smoothstep(.06, .13, vZone.x);
+  skinTint = mix(skinTint, uCuivre, inside * (1. - smoothstep(.040, .055, depth)));
+  float layer = inside * smoothstep(.0, .05, vField.x - ${POOL_EDGE}) * (1. - smoothstep(.055, .07, depth + crumb.x * .01));
+  skinTint = mix(skinTint, mix(uBlanc, uClair, .3), layer);
 }
 `;
 
@@ -253,13 +268,13 @@ export function createSkin(kit: Kit, studio: Studio, uniforms: SkinUniforms): TH
         `#include <metalnessmap_fragment>
          if (abs(vPart.x) < .5) dressTop(); else dressSide();
          // les joints de la feuille s’effacent là où l’or doit paraître fondu
-         diffuseColor.rgb = mix(vec3(.93), diffuseColor.rgb, clamp(skinFoil * 2., 0., 1.)) * skinTint;
+         diffuseColor.rgb = mix(vec3(.93), diffuseColor.rgb, clamp(skinFoil * 2., 0., 1.) * (1. - .7 * skinGloss)) * skinTint;
          roughnessFactor *= skinSatin;`,
       )
       .replace("#include <normal_fragment_begin>", FRAGMENT_NORMAL)
       .replace(
         "#include <normal_fragment_maps>",
-        `vec3 leaf = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.;
+        `vec3 leaf = texture2D(normalMap, vNormalMapUv * skinFold).xyz * 2. - 1.;
          normal = normalize(tbn * vec3(leaf.xy * normalScale * skinFoil, leaf.z));`,
       )
       .replace(
@@ -268,7 +283,8 @@ export function createSkin(kit: Kit, studio: Studio, uniforms: SkinUniforms): TH
          vec3 hollow = pow(vec3(clamp(skinShade, .02, 1.)), vec3(.9, 1.3, 1.8));
          // sauce et fromage : un corps mat sous un vernis gras ; l’or blanc ne garde que les reflets chauds
          if (skinGloss > 0.) {
-           vec3 gloss = getIBLRadiance(geometryViewDir, geometryNormal, .19) + studio(geometryViewDir, geometryNormal, .19);
+           float wax = mix(.27, .19, skinCream);
+           vec3 gloss = getIBLRadiance(geometryViewDir, geometryNormal, wax) + studio(geometryViewDir, geometryNormal, wax, 1.);
            radiance = mix(radiance + .10 * skinCream, gloss, skinGloss);
            radiance = mix(radiance, dot(radiance, vec3(.35, .55, .10)) * vec3(1.12, .97, .72), skinCream);
          }
@@ -280,7 +296,7 @@ export function createSkin(kit: Kit, studio: Studio, uniforms: SkinUniforms): TH
          #include <lights_fragment_end>`,
       );
   };
-  lightForFood(material, studio);
+  lightForFood(material, studio, 0.4);
   material.customProgramCacheKey = () => "pizza-skin";
   return material;
 }

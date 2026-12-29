@@ -320,7 +320,7 @@ export class Stage {
     } else if (i === 5) {
       this.frameSign(out, lerp(0.36, -0.1, k), lerp(2.95, 5.6, k), lerp(10.2, 10.8, k), 5.4, lerp(-0.34, -0.12, k), lerp(-0.7, 0.6, k), lerp(0.22, 0, k), lerp(0.02, -0.235, k));
     } else if (i === 6) {
-      this.frameSign(out, lerp(0.5, -0.4, k), lerp(2.5, 5.2, k), lerp(7.6, 8.2, k), 3.8, lerp(0.42, 0.24, k), lerp(-0.5, 0.4, k), lerp(-0.27, 0, k), lerp(0.02, -0.26, k));
+      this.frameSign(out, lerp(0.5, -0.4, k), lerp(2.5, 5.2, k), lerp(8.7, 8.2, k), 3.8, lerp(0.42, 0.24, k), lerp(-0.5, 0.4, k), lerp(-0.315, 0, k), lerp(0.02, -0.26, k));
     } else {
       this.frameSign(out, 0, lerp(1.72, 2.9, k), lerp(11.7, 10.9, k), 6, 0, lerp(0.38, 1.8, k), 0, i === 7 ? lerp(-0.045, -0.03, k) : 0);
     }
@@ -552,6 +552,13 @@ export class Stage {
     const ambience = (i: number) => (i >= 1 && i <= 4 ? this.sets[i - 1]?.ambience : undefined) ?? NIGHT;
     const center = { x: a.shiftX * 2, y: -a.shiftY * 2 };
     this.post.exposure = this.backdrop.blend(ambience(from), ambience(to), w, center, this.aspect);
+
+    // voile derrière le texte : en bas sur téléphone ; à gauche, pour la pluie de feuilles, sur grand écran
+    const tall = this.aspect < 1;
+    const veil = (i: number) => (tall ? (i >= 1 && i <= 5 ? 0.86 : 0) : i === 1 ? 0.78 : 0);
+    this.post.shadeAmount = lerp(veil(from), veil(to), w);
+    if (tall) this.post.shade.set(0.5, 0.12, 1.25, 0.46);
+    else this.post.shade.set(0.26, 0.5, 0.36, 0.44);
 
     const amount = (i: number) => (i >= 1 && i <= 4 ? ACTS[i - 1].dust : 0.45);
     this.dust.update(camera.position, this.time, this.fall, SPAN / (this.height * this.pixelRatio), lerp(amount(from), amount(to), w) * (finale ? 1 : clamp(intro * 1.5, 0, 1)));

@@ -1,15 +1,30 @@
 /**
  * LES INFORMATIONS DU RESTAURANT
  *
- * C’est le seul fichier à remplir pour les coordonnées, les horaires et les liens.
- * Un champ laissé vide ("") s’affiche « à compléter » sur le site : rien n’est inventé.
+ * C’est le seul fichier à modifier pour les coordonnées, les horaires et les liens.
+ * Un champ laissé vide ("") s’affiche « à compléter » ou disparaît du site : rien n’est inventé.
  */
+
+/** Un service : heure d’ouverture, heure de fermeture. */
+export type Service = [debut: string, fin: string];
+
 export interface Horaire {
-  jours: string;
-  /** Un ou plusieurs services, par exemple ["12 h – 14 h 30", "19 h – 22 h 30"]. Vide = à compléter. */
-  services: string[];
-  ferme?: boolean;
+  jour: string;
+  /** Liste vide = fermé. */
+  services: Service[];
 }
+
+/** Un jour férié ou exceptionnel. Il s’affiche quelques jours avant, puis disparaît tout seul. */
+export interface JourParticulier {
+  /** Année-mois-jour. */
+  date: string;
+  nom: string;
+  services: Service[];
+  /** Horaires pas encore sûrs : le site invite à téléphoner. */
+  aConfirmer?: boolean;
+}
+
+const MIDI: Service = ["12:00", "14:00"];
 
 export const restaurant = {
   nom: "L’Olivade",
@@ -17,29 +32,33 @@ export const restaurant = {
   specialites: ["Restaurant", "Pizzeria", "Grillades", "Pâtes"],
 
   adresse: {
-    rue: "", // ex. "12 place du Marché"
-    codePostal: "", // ex. "13100"
-    ville: "", // ex. "Aix-en-Provence"
+    rue: "5 avenue Léonard de Vinci",
+    codePostal: "31700",
+    ville: "Blagnac",
   },
 
-  telephone: "", // ex. "04 42 00 00 00"
+  telephone: "05 61 71 40 00",
   /** Numéro WhatsApp au format international, sans + ni espaces. Ex. "33612345678". Facultatif. */
   whatsapp: "",
   email: "",
 
   horaires: [
-    { jours: "Lundi", services: [] },
-    { jours: "Mardi", services: [] },
-    { jours: "Mercredi", services: [] },
-    { jours: "Jeudi", services: [] },
-    { jours: "Vendredi", services: [] },
-    { jours: "Samedi", services: [] },
-    { jours: "Dimanche", services: [] },
+    { jour: "Lundi", services: [MIDI, ["19:00", "22:30"]] },
+    { jour: "Mardi", services: [MIDI, ["19:00", "22:30"]] },
+    { jour: "Mercredi", services: [MIDI, ["19:00", "22:30"]] },
+    { jour: "Jeudi", services: [MIDI, ["19:00", "23:30"]] },
+    { jour: "Vendredi", services: [MIDI, ["19:00", "23:30"]] },
+    { jour: "Samedi", services: [MIDI, ["19:00", "23:30"]] },
+    { jour: "Dimanche", services: [] },
   ] as Horaire[],
 
-  /** Heures proposées dans « Réserver une table ». À caler sur vos services. */
-  creneaux: ["12:00", "12:30", "13:00", "13:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30"],
-  creneauParDefaut: "20:00",
+  joursParticuliers: [
+    { date: "2026-12-31", nom: "Réveillon de la Saint-Sylvestre", services: [MIDI, ["19:00", "23:30"]] },
+    { date: "2027-01-01", nom: "Jour de l’An", services: [MIDI, ["19:00", "23:30"]], aConfirmer: true },
+  ] as JourParticulier[],
+
+  /** Dernière arrivée proposée à la réservation, en minutes avant la fermeture. */
+  derniereArrivee: 60,
 
   liens: {
     /** Lien de réservation en ligne (Zenchef, TheFork…). S’il est rempli, le bouton « Réserver » y mène directement. */

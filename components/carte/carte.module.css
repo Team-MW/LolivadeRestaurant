@@ -1,6 +1,8 @@
 .carte {
   position: relative;
   z-index: 2;
+  /* le bord déchiré mord sur la section précédente */
+  margin-top: -46px;
   padding: clamp(6.5rem, 13vw, 11rem) var(--marge) clamp(6rem, 11vw, 10rem);
   color: var(--encre);
 }
@@ -193,6 +195,7 @@
 
 .seule {
   min-height: 100svh;
+  margin-top: 0;
   padding-bottom: calc(var(--barre) + clamp(5rem, 9vw, 8rem));
 }
 

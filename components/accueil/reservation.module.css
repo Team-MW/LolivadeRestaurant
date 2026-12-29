@@ -52,8 +52,13 @@
   font-size: 1.25rem;
 }
 
-.reservation .confirmation {
-  font: italic 500 1.1875rem / 1.4 var(--serif);
+.reservation .suite {
+  font: 500 1.125rem / 1.45 var(--sans);
+}
+
+.suite strong {
+  color: var(--or-clair);
+  font-weight: 700;
 }
 
 /* un ordinateur n’envoie pas de SMS */

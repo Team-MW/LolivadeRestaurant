@@ -146,7 +146,7 @@ export const POOLS: readonly Pool[] = [
   polar(0.05, 40, 0.5),
   polar(1.02, 20, 0.37), polar(1.06, 88, 0.42), polar(1.0, 158, 0.34), polar(1.08, 226, 0.42), polar(1.02, 300, 0.37),
   polar(1.55, 54, 0.3), polar(1.62, 352, 0.27), polar(1.56, 122, 0.32), polar(1.55, 190, 0.34), polar(1.62, 258, 0.3), polar(1.56, 326, 0.27),
-  polar(0.62, 122, 0.17), polar(0.64, 262, 0.15), polar(1.72, 24, 0.15), polar(1.74, 88, 0.16), polar(1.76, 156, 0.15), polar(1.74, 226, 0.16),
+  polar(0.62, 122, 0.17), polar(0.64, 262, 0.15), polar(1.74, 88, 0.16), polar(1.76, 156, 0.15), polar(1.74, 226, 0.16),
 ];
 
 /** Bord des mares : le champ y vaut toujours cette valeur. */

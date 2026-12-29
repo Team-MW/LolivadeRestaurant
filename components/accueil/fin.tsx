@@ -17,7 +17,7 @@ export function Fin() {
       <Specialites />
       <nav className={styles.pied} aria-label="Pied de page">
         <a href="#accueil">Haut de page</a>
-        <Link href="/carte">La carte seule</Link>
+        <Link href="/carte">La carte</Link>
         {instagram && (
           <a href={instagram} target="_blank" rel="noopener">
             Instagram

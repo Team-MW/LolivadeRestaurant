@@ -117,7 +117,8 @@ function facing(position: number[], normal: number[], index: number[]): number[]
 /**
  * Feuille hors foyer : une nappe plate, d’un bord à l’autre, qui débordera de son contour de la largeur du flou.
  * `position.xy` = point du bord, `position.z` = avancée 0..1 vers l’autre bord ;
- * `aAcross` = direction de la traverse ; `aCuts` = abscisses des deux lèvres de la nervure, puis de l’autre bord.
+ * `aAcross` = direction de la traverse ; `aCuts` = abscisses des deux lèvres de la nervure, de l’autre bord,
+ * puis distance à l’extrémité la plus proche.
  */
 export function leafSoft(shape: number, rows = 28, columns = 14): THREE.BufferGeometry {
   const fine = fineLeaf(shape);
@@ -125,6 +126,7 @@ export function leafSoft(shape: number, rows = 28, columns = 14): THREE.BufferGe
   const lobe = (FINE_ROWS + 1) * (LAST + 1);
   const position: number[] = [], across: number[] = [], cuts: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [];
   const left = new THREE.Vector2(), right = new THREE.Vector2(), lip = new THREE.Vector2();
+  const half = source.getY(FINE_ROWS * (LAST + 1));
   for (let i = 0; i <= rows; i++) {
     const row = Math.round((i / rows) * FINE_ROWS) * (LAST + 1);
     left.fromBufferAttribute(source, row);
@@ -138,7 +140,7 @@ export function leafSoft(shape: number, rows = 28, columns = 14): THREE.BufferGe
     for (let k = 0; k <= columns; k++) {
       position.push(left.x, left.y, k / columns);
       across.push(right.x, right.y);
-      cuts.push(first, second, width);
+      cuts.push(first, second, width, (1 - Math.abs((2 * i) / rows - 1)) * half);
       normal.push(0, 0, 1);
       uv.push(left.x, left.y);
       if (i < rows && k < columns) {
@@ -152,7 +154,7 @@ export function leafSoft(shape: number, rows = 28, columns = 14): THREE.BufferGe
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute("aAcross", new THREE.Float32BufferAttribute(across, 2));
-  geometry.setAttribute("aCuts", new THREE.Float32BufferAttribute(cuts, 3));
+  geometry.setAttribute("aCuts", new THREE.Float32BufferAttribute(cuts, 4));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);

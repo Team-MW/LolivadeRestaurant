@@ -8,7 +8,7 @@ export interface EtatRubans {
   uTemps: { value: number };
   /** 0 : nid serré, 1 : tous les rubans ont glissé des dents. */
   uRelache: { value: number };
-  /** À quel point le nid est formé : dose les ombres de contact. */
+  /** À quel point le nid est formé : dose les ombres de contact, et fait retomber les derniers bouts. */
   uForme: { value: number };
   /** De l’espace caméra vers le repère tournant de la fourchette. */
   uVersNid: { value: THREE.Matrix3 };
@@ -16,7 +16,7 @@ export interface EtatRubans {
 
 const SOMMETS = /* glsl */ `
 uniform highp sampler2D uNid, uLibre;
-uniform float uTheta, uTemps, uRelache;
+uniform float uTheta, uTemps, uRelache, uForme;
 attribute vec4 iRuban; // ligne, demi-largeur, longueur, graine
 attribute vec4 iPose;  // angle du contact, début, tours, part enroulée
 attribute vec3 iTeinte;
@@ -45,13 +45,13 @@ vec4 surNid(int i, float phi0){
   float r = q.x * (1. + .008 * sin(uTemps * .8 + q.z * 1.4));
   float phi = q.y, y = q.z;
   if (uRelache > 0.) {
-    float retard = fract(iRuban.w * .37);
-    float k = clamp(uRelache * 1.75 - retard * .35 - (1. - s) * .4, 0., 1.);
+    float retard = fract(iRuban.x * .618), large = fract(iRuban.x * .755);
+    float k = clamp(uRelache * 1.8 - retard * .4 - (1. - s) * .4, 0., 1.);
     k = k * k * (3. - 2. * k);
     float a = k * 1.5708, c = cos(a), d = sin(a);
-    phi = phi0 + (phi - phi0) * c;
-    r = mix(r, .55 + .3 * fract(iRuban.w * 1.7) + .06 * sin(s * 9. + iRuban.w), d) + .35 * sin(2. * a) * r * .5;
-    y = y * c + (.1 - s * iRuban.z) * d - 3.2 * k * k * uRelache;
+    phi = phi0 + (phi - phi0) * c + d * .5 * sin(s * 7. + iRuban.w);
+    r = mix(r, .3 + .55 * large + .1 * sin(s * 11. + iRuban.w), d) + .16 * sin(2. * a) * r;
+    y = y * c + (.1 - s * iRuban.z) * d - (1.2 + 4.6 * retard) * k * k * uRelache;
   }
   phi += uTheta;
   return vec4(r * sin(phi), y, r * cos(phi), phi);
@@ -97,7 +97,7 @@ float hl = iRuban.y;
     rP.y += onde * sin(phase);
     rT.y += onde * .85 * cos(phase);
     // le bout libre d’un brin posé quitte sa course et vient pendre au nid
-    float pendu = s > iPose.w ? smoothstep(0., 1., (uTheta - iPose.y - iPose.z) / 1.9) : 0.;
+    float pendu = s > iPose.w ? smoothstep(0., 1., max((uTheta - iPose.y - iPose.z) / 1.9, uForme * step(iPose.y + iPose.z, uTheta))) : 0.;
     rP = mix(rP, pN, pendu);
     rT = mix(rT, tN, pendu);
     rN = mix(rN, nN, pendu);

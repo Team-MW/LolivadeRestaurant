@@ -60,7 +60,6 @@ const GRAND: readonly (Flake & { shape: number })[] = [
 const CLOSE: readonly (Flake & { shape: number })[] = [
   { shape: 0, place: [0.98, 0.12, 0.34, 0.72], seed: [0.3, 0.2, 0.55, 0.32] },
   { shape: 2, place: [1.04, 0.62, 0.34, 0.8], seed: [0.3, 0.65, 0.15, 0.7] },
-  { shape: 2, place: [0.84, 0.4, 0.52, 0.6], seed: [0.6, 0.9, 0.4, 0.2] },
   { shape: 0, place: [-1, 0.86, 0.4, 0.66], seed: [0.22, 0.7, 0.2, 0.62] },
   { shape: 2, place: [-1.04, 0.36, 0.4, 0.74], seed: [0.22, 0.35, 0.6, 0.41] },
 ];
@@ -108,9 +107,9 @@ export function createOlivadeSet(kit: Kit): StageSet {
   add(smallOlive(light ? 16 : 24), sow({ count: light ? 12 : 16, depth: [0.8, 1.8], size: [0.3, 0.55], hollow: 0.55 }, random), oliveGold);
 
   // --- lointain
-  const farGold = fallingBlur(gold.make({ roughness: 0.32, relief: 0, repeat: 0.02 }), weather, 0.045);
+  const farGold = fallingBlur(gold.make({ roughness: 0.34, relief: 0, repeat: 0.02 }), weather, 0.032);
   for (const shape of [1, 3]) {
-    add(leafSoft(shape, 8, 8), sow({ count: light ? 45 : 75, depth: [1.5, 3.2], size: [0.18, 0.4], hollow: 0.8 }, random), farGold, 1);
+    add(leafSoft(shape, 10, 10), sow({ count: light ? 45 : 75, depth: [1.5, 3.2], size: [0.18, 0.4], hollow: 0.8 }, random), farGold, 1);
   }
   const speck = new THREE.PlaneGeometry(2, 2);
   const glints = createGlints(weather);
@@ -126,7 +125,7 @@ export function createOlivadeSet(kit: Kit): StageSet {
   geometries.push(speck, halo.geometry);
 
   // --- tout contre l’objectif
-  const nearGold = fallingBlur(gold.make({ roughness: 0.5, relief: 0, repeat: 0.02 }), weather, 0.16);
+  const nearGold = fallingBlur(gold.make({ roughness: 0.6, relief: 0, repeat: 0.02 }), weather, 0.16);
   for (const shape of [0, 2]) add(leafSoft(shape), CLOSE.filter((flake) => flake.shape === shape), nearGold, 4);
 
   let time = 0;

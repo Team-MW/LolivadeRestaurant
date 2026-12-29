@@ -57,6 +57,32 @@
   height: auto;
 }
 
+/* devant l’enseigne, l’adresse et l’heure d’ouverture prennent la place du logo */
+.etat {
+  position: absolute;
+  top: 1.3rem;
+  left: var(--marge);
+  display: grid;
+  color: var(--creme);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.5s,
+    visibility 0.5s;
+}
+
+.etat span:last-child {
+  color: var(--or-clair);
+  font-weight: 700;
+}
+
+.entete[data-sur="enseigne"] .etat {
+  opacity: 1;
+  visibility: visible;
+}
+
 /* devant l’enseigne, inutile de la répéter */
 .entete[data-sur="enseigne"] .logo {
   opacity: 0;
@@ -97,5 +123,11 @@
 
   .nav {
     display: none;
+  }
+
+  .etat {
+    top: calc(1rem + env(safe-area-inset-top));
+    right: var(--marge);
+    text-align: center;
   }
 }

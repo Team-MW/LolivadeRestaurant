@@ -17,6 +17,7 @@ const LAND = 0.2;
 const DONE = 0.42;
 const CUT = 0.425;
 const OPEN = 0.735;
+const LEAVE = 0.758;
 /** La transformation parcourt toute la pâte, dessous du bord compris, puis laisse la cuisson se finir. */
 const REACH = 3.15 + SWELL + 0.5;
 
@@ -24,8 +25,8 @@ const ramp = (a: number, b: number, x: number) => clamp((x - a) / (b - a), 0, 1)
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Rayon atteint par la transformation, et l’inverse : l’instant où elle atteint un rayon. */
-const frontAt = (p: number) => REACH * Math.sin(ramp(LAND, DONE, p) * Math.PI * 0.5);
-const timeOf = (radius: number) => LAND + ((DONE - LAND) * 2 * Math.asin(clamp(radius / REACH, 0, 1))) / Math.PI;
+const frontAt = (p: number) => REACH * ramp(LAND, DONE, p) ** 0.86;
+const timeOf = (radius: number) => LAND + (DONE - LAND) * clamp(radius / REACH, 0, 1) ** (1 / 0.86);
 
 /** La roulette passe quatre fois, d’un bord à l’autre. */
 const cutTime = (diameter: number, along: number) => CUT + diameter * 0.011 + ((along + 2.8) / 5.6) * 0.026;
@@ -48,6 +49,7 @@ export function createPizzaSet(kit: Kit): StageSet {
     uProgress: { value: 0 },
     uFront: { value: 0 },
     uRipple: { value: new THREE.Vector3() },
+    uLeaving: { value: new THREE.Vector2(LAND, LEAVE) },
   };
 
   const skin = createSkin(kit, studio, uniforms);
@@ -83,7 +85,7 @@ export function createPizzaSet(kit: Kit): StageSet {
       const glide = 1 - (1 - (t * t) / (t + 0.05)) ** 2.4;
       holder.quaternion.setFromAxisAngle(hinge, 0.34 * ease(Math.min(1, t * 1.5)));
       arm.copy(outward).multiplyScalar(PIVOT).applyQuaternion(holder.quaternion);
-      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + 1.05 * glide).sub(arm);
+      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + 0.94 * glide).sub(arm);
       holder.position.y += lift * ease(t);
       holder.updateMatrix();
     }
@@ -148,7 +150,7 @@ export function createPizzaSet(kit: Kit): StageSet {
         const t = ramp(from, to, p);
         y += height * 4 * t * (1 - t);
       }
-      const fall = ramp(0.758, 1, p);
+      const fall = ramp(LEAVE, 1, p);
       y -= (7 + contact) * fall ** 1.75;
       out.position.set(0, y, 0);
 

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Kit, StageSet } from "../types";
 import { fourchetteGeometry } from "./pates-fourchette";
 import { matiereRubans, type EtatRubans } from "./pates-matiere";
-import { createRubans, TOURS_POSE } from "./pates-rubans";
+import { CREUX, createRubans, NID, TOURS_POSE } from "./pates-rubans";
 
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 const TAU = Math.PI * 2;
@@ -64,9 +64,12 @@ export function createPatesSet(kit: Kit): StageSet {
       out.target.set(0, 0, 0);
     },
     olive(p, out) {
-      out.position.set(0, 7 - p * 14, 1.9);
-      out.rotation.set(p * 4, 0, p * 2);
-      out.scale = 1;
+      const a = THREE.MathUtils.degToRad(CREUX.angle) + rotation(p) - TOURS_POSE * TAU;
+      const lat = THREE.MathUtils.degToRad(CREUX.lat);
+      const r = CREUX.rayon * Math.cos(lat);
+      out.position.set(r * Math.sin(a), NID.centre + NID.haut * Math.sin(lat), r * Math.cos(a)).applyEuler(axe.rotation);
+      out.rotation.set(0, a, -0.15);
+      out.scale = CREUX.echelle;
     },
     dispose() {
       fourchetteG.dispose();

@@ -15,19 +15,19 @@ import { around, glsl, noise, paint, smooth, stitch, TAU } from "./grillades-out
  */
 const RADIUS = [1.3, 1.26, 1.24, 1.23, 1.18, 1.12, 1.09, 1.1, 1.15, 1.22, 1.29, 1.34, 1.36, 1.35, 1.28, 1.16, 1.03, 0.94, 0.9, 0.94, 1.07, 1.28, 1.38, 1.34];
 /** Hauteur du dessus à l’approche du bord : la côte est plus épaisse du côté de l’os. */
-const TOP = [0.39, 0.38, 0.36, 0.35, 0.34, 0.34, 0.34, 0.34, 0.35, 0.36, 0.37, 0.39, 0.4, 0.42, 0.44, 0.45, 0.46, 0.46, 0.46, 0.45, 0.45, 0.45, 0.44, 0.42];
+const TOP = [0.38, 0.36, 0.34, 0.33, 0.32, 0.31, 0.31, 0.32, 0.33, 0.34, 0.36, 0.38, 0.4, 0.42, 0.44, 0.45, 0.46, 0.46, 0.46, 0.45, 0.45, 0.45, 0.44, 0.41];
 /** Largeur du liseré de gras sur le dessus ; négative, le flanc est en viande. */
 const FAT_RIM = [0.01, 0.04, 0.08, 0.1, 0.11, 0.12, 0.12, 0.13, 0.14, 0.15, 0.15, 0.13, 0.09, 0, -0.35, -0.9, -0.9, -0.9, -0.9, -0.9, -0.9, -0.9, -0.9, -0.35];
 
 /** Section : une superellipse, plate dessus, ronde sur la tranche. */
-const FLAT = 6;
-const ROUND = 2.3;
-export const BOTTOM = 0.4;
+const FLAT = 9;
+const ROUND = 2.7;
+export const BOTTOM = 0.37;
 
 const seamRadius = (angle: number) => {
   const degrees = ((((angle / TAU) % 1) + 1) % 1) * 360;
   const t = (degrees - 15) / 190;
-  return t <= 0 || t >= 1 ? 1.4 : 1.03 - 0.44 * Math.sin(Math.PI * t) ** 0.75;
+  return t <= 0 || t >= 1 ? 1.4 : 1.03 - 0.5 * Math.sin(Math.PI * t) ** 0.8;
 };
 
 /** Dessus de la viande : la noix et sa couverture gonflent de part et d’autre de la couture de gras. */
@@ -58,15 +58,15 @@ export function steakShadow(x: number, z: number) {
 
 /** L’os, dans le plan de la côte : une côte est convexe du côté de la viande et s’en écarte vers sa poignée. */
 const BONE: readonly (readonly [x: number, y: number, z: number, halfWidth: number, halfHeight: number])[] = [
-  [-0.9, 0.06, -1.02, 0.13, 0.19],
-  [-0.4, 0.1, -0.95, 0.16, 0.24],
-  [0.2, 0.12, -0.92, 0.17, 0.26],
-  [0.9, 0.13, -0.9, 0.165, 0.25],
+  [-0.9, 0, -0.62, 0.13, 0.19],
+  [-0.4, 0.02, -0.68, 0.16, 0.22],
+  [0.2, 0.06, -0.76, 0.17, 0.24],
+  [0.9, 0.12, -0.85, 0.165, 0.245],
   [1.6, 0.16, -0.95, 0.15, 0.235],
-  [2.35, 0.23, -1.1, 0.145, 0.225],
-  [3.1, 0.33, -1.38, 0.15, 0.235],
-  [3.75, 0.45, -1.74, 0.17, 0.265],
-  [4.15, 0.54, -2.02, 0.19, 0.29],
+  [2.35, 0.23, -1.05, 0.145, 0.225],
+  [3.1, 0.34, -1.24, 0.15, 0.235],
+  [3.75, 0.47, -1.48, 0.168, 0.26],
+  [4.2, 0.58, -1.69, 0.19, 0.29],
 ];
 
 interface Section {
@@ -145,12 +145,12 @@ function boneGeometry(curve: BoneCurve, light: boolean) {
   const steps = light ? 56 : 96;
   const segments = light ? 18 : 30;
   // trait de scie en biais, tourné vers le visiteur : on voit la moelle
-  const bias = (side: number, up: number) => -0.85 * side - 0.25 * up;
+  const bias = (side: number, up: number) => -1.25 * side - 0.85 * up;
   const rings: Ring[] = [];
   const cut: number[] = [];
   const push = (t: number, shift: number, shrink: number, inside: number) => {
     const s = curve.at(t);
-    const amount = smooth(0.9, 1, t);
+    const amount = smooth(0.86, 1, t);
     rings.push({
       ...s,
       center: s.center.addScaledVector(s.tangent, shift),
@@ -205,7 +205,10 @@ function meatGeometry(light: boolean) {
       positions.push(x, up > 0 ? up * top : up * BOTTOM, z);
       uvs.push(cos * arc * r, sin * arc * r);
       const inset = up > 0 ? (1 - rho) * r - (1 - up) * 0.3 : -0.3 + up * 0.2;
-      fat.push(seam, inset - around(FAT_RIM, angle), up > 0 ? smooth(0.05, 0.2, (1 - rho) * r) : 0);
+      const rim = around(FAT_RIM, angle);
+      // le gras coiffe l’arête ; plus bas, la tranche est saisie comme le dessus
+      const drip = 0.24 + 0.1 * noise(perimeter[k] * 1.7, 4) + 0.06 * noise(perimeter[k] * 5, 9);
+      fat.push(seam, Math.max(inset - rim, -drip * Math.max(rim, 0) * 8 - inset), up > 0 ? smooth(0.05, 0.2, (1 - rho) * r) : 0);
       side.push(perimeter[k], up);
       const open = 0.16 + 0.84 * smooth(-0.8, 0.6, up);
       occ.push(open * (1 - 0.3 * Math.exp(-((seam / 0.06) ** 2))), up > 0.6 ? 0 : 1);
@@ -248,19 +251,21 @@ function profileTable(rings: number) {
   });
 }
 
-/** Le col : là où l’os a été manchonné, la viande se rétracte en un bourrelet déchiré. */
+/** Le col : là où l’os a été dégagé, la chair s’amincit et finit en lambeaux. */
 function collarGeometry(curve: BoneCurve, light: boolean) {
-  const profile = [[0.36, 0.05], [0.395, 0.11], [0.425, 0.12], [0.45, 0.105], [0.47, 0.078], [0.485, 0.045], [0.492, 0.012], [0.49, -0.02]];
-  const torn = (angle: number) => 0.09 * noise(Math.cos(angle) * 2.2, Math.sin(angle) * 2.2, 14);
+  const profile = [[0.27, 0.06], [0.31, 0.13], [0.35, 0.15], [0.39, 0.14], [0.425, 0.115], [0.455, 0.082], [0.482, 0.05], [0.505, 0.024], [0.522, 0.006], [0.525, -0.02]];
+  const torn = (angle: number) => 0.2 * noise(Math.cos(angle) * 2.6, Math.sin(angle) * 2.6, 14);
   const rings = profile.map(([t, extra]): Ring => {
     const s = curve.at(t);
-    const amount = smooth(0.4, 0.48, t);
-    return { ...s, width: s.width + extra, height: s.height + extra * 0.75, along: t * curve.length, slide: (_, __, a) => torn(a) * amount };
+    const amount = smooth(0.4, 0.5, t);
+    return { ...s, width: s.width + extra, height: s.height + extra * 0.7, along: t * curve.length, slide: (_, __, a) => torn(a) * amount };
   });
-  const geometry = tube(rings, light ? 18 : 34, (a, along) => 0.12 * noise(Math.cos(a) * 1.9, Math.sin(a) * 1.9, along * 2.4));
-  paint(geometry, "aFat", 3, (p) => [1, 0.05 - 0.2 * smooth(0, 0.3, p.y), 0]);
-  paint(geometry, "aSide", 2, () => [0, 0]);
-  return paint(geometry, "aOcc", 2, (_, n) => [0.35 + 0.65 * smooth(-0.8, 0.3, n.y), 1]);
+  const geometry = tube(rings, light ? 18 : 34, (a, along) => 0.1 * noise(Math.cos(a) * 1.9, Math.sin(a) * 1.9, along * 1.8));
+  paint(geometry, "aFat", 3, () => [1, 0.3, 0]);
+  // les fibres filent le long de l’os
+  const uv = geometry.getAttribute("uv");
+  geometry.setAttribute("aSide", new THREE.Float32BufferAttribute(Array.from({ length: uv.count }, (_, i) => [uv.getY(i), uv.getX(i) * 0.8]).flat(), 2));
+  return paint(geometry, "aOcc", 2, (_, n) => [0.3 + 0.7 * smooth(-0.8, 0.3, n.y), 1]);
 }
 
 /** Le bout de la branche du logo : quatre feuilles et leur tige, couchées sur la viande. */
@@ -283,12 +288,11 @@ function sprigGeometry(light: boolean) {
   return geometry;
 }
 
-const PALE = glsl(ALLOYS.clair);
-const CREAM = glsl(ALLOYS.blanc);
+const SUET = glsl(new THREE.Color(ALLOYS.clair).lerp(new THREE.Color(ALLOYS.blanc), 0.2));
 const ROSE = glsl(ALLOYS.rose);
 const COPPER = glsl(ALLOYS.cuivre);
 const CARAMEL = glsl(ALLOYS.brule, 1.5);
-const BURNT = glsl(ALLOYS.brule, 0.3);
+const BURNT = glsl(ALLOYS.brule, 0.2);
 
 const MEAT_PARS = /* glsl */ `
 varying vec3 vFat;
@@ -346,29 +350,33 @@ float fat = max((1. - smoothstep(-.010, .012, seam)) * step(.001, vFat.z), 1. - 
 vec2 qw = q + .15 * vec2(slopeNoise(q * 1.9 + 3.).x, slopeNoise(q * 1.9 + 11.).x);
 vec3 v1 = slopeNoise(qw * 2.4 + 20.), v2 = slopeNoise(qw * 5.2 + 40.);
 float rich = smoothstep(-.30, .30, broad.x);
-float veins = max(vein(v1, 2.4, .015 * rich), vein(v2, 5.2, .007 * rich)) * step(.02, rich) * step(.001, vFat.z);
+float veins = max(vein(v1, 2.4, .010 * rich) * smoothstep(-.12, .10, wobble.x), vein(v2, 5.2, .006 * rich)) * step(.02, rich) * step(.001, vFat.z);
 
-// flanc : gras incisé à intervalles réguliers, comme des godrons, et doré par la flamme
+// la tranche : gras blond bruni par endroits, chair saisie aux fibres verticales
 float bare = 1. - vFat.z;
-float score = (fract(vSide.x / .27 + (vnoise(vec3(vSide.x * 1.4, 2., 5.)) - .5) * .5) - .5) * .27;
-float notch = exp(-pow2(score / .020)) * fat * bare * smoothstep(.98, .70, vSide.y) * smoothstep(-.95, -.55, vSide.y);
 float crisp = vnoise(vLocal * vec3(3.4, 5., 3.4) + 5.);
-float toast = smoothstep(.42, .80, crisp * .75 + .42 * smoothstep(.45, .95, vSide.y) * bare + .30 * smoothstep(-.3, -.9, vSide.y));
+float toast = smoothstep(.40, .78, crisp * .8 + .30 * smoothstep(.2, .9, vSide.y) * bare);
+float fibre = vnoise(vec3(vSide.x * 17., vSide.y * 2.2, 3.)) * .6 + vnoise(vec3(vSide.x * 41., vSide.y * 3., 8.)) * .4;
 
 float grain = slopeNoise(q * 13.).x;
-vec3 meat = mix(${COPPER}, ${ROSE}, clamp(.66 + broad.x * .7 + grain * .25, 0., 1.));
-vec3 suet = mix(mix(${PALE}, ${CREAM}, .35), ${CARAMEL}, toast * bare * .75);
+vec3 meat = mix(${COPPER}, ${ROSE}, clamp(.38 + broad.x * .7 + grain * .3, 0., 1.));
+meat = mix(meat, mix(${CARAMEL}, ${COPPER}, fibre) * 1.15, bare);
+vec3 suet = mix(${SUET}, ${CARAMEL} * 1.4, toast * bare * .7);
 diffuseColor.rgb = mix(meat, suet, max(fat, veins)) * texelRoughness.r;
-diffuseColor.rgb *= 1. - notch * .75;
 diffuseColor.rgb = mix(diffuseColor.rgb, ${BURNT} * (.45 + .55 * smoothstep(1., .4, burn)), burn);
-roughnessFactor *= mix(mix(1., .72, max(fat, veins)), 1.5, burn);`;
+roughnessFactor *= mix(mix(1. + .35 * bare, .80, max(fat, veins)), 1.5, burn);`;
 
 const MEAT_RELIEF = /* glsl */ `
 slope += (slopeNoise(q * 6.5 + 80.).yz * .10 + slopeNoise(q * 13.).yz * .05) * vFat.z;
-vec2 around = normalize(vec2(-q.y, q.x));
-slope += around * score * notch * 38.;
-vec3 tilt = normalMatrix * vec3(slope.x, 0., slope.y);
-normal = normalize(normal - tilt + dot(tilt, normal) * normal + (tbn[0] * mapN.x + tbn[1] * mapN.y) * bare * .9);`;
+// la tranche se ride dans les deux sens : gras saisi, fibres rétractées
+vec2 rind = slopeNoise(vec2(vSide.x * 5.5, vSide.y * 2.6)).yz * .22 + slopeNoise(vec2(vSide.x * 15., vSide.y * 6. + 30.)).yz * .13;
+rind.x += (fibre - .5) * .55 * (1. - fat);
+vec2 round = normalize(vec2(-q.y, q.x));
+vec3 tilt = normalMatrix * vec3(slope.x + round.x * rind.x * bare, rind.y * bare, slope.y + round.y * rind.x * bare);
+normal = normalize(normal - tilt + dot(tilt, normal) * normal + (tbn[0] * mapN.x + tbn[1] * mapN.y) * bare * 1.2);`;
+
+/** Le jus vernit la chair, pas les marques brûlées. */
+const MEAT_COAT = /* glsl */ `material.clearcoat *= 1. - .95 * burn;`;
 
 const MEAT_EMISSION = /* glsl */ `
 if (uSear > 0.) {
@@ -380,7 +388,7 @@ const BONE_SURFACE = /* glsl */ `
 // près de la viande, l’os garde la teinte de la chair ; au bout, la moelle est poreuse
 float pores = smoothstep(.45, .75, vnoise(vLocal * 34.) * .6 + vnoise(vLocal * 17.) * .5);
 diffuseColor.rgb = mix(diffuseColor.rgb, ${ROSE}, vBone.x * .8);
-diffuseColor.rgb *= mix(1., .55 - .42 * pores, vBone.y);
+diffuseColor.rgb *= mix(vec3(1.), vec3(.95, .62, .42) * (1. - .75 * pores), vBone.y);
 roughnessFactor = mix(roughnessFactor * (.85 + .4 * vnoise(vLocal * vec3(2., 16., 16.))), .6, vBone.y);`;
 
 export interface SteakOptions {
@@ -400,7 +408,8 @@ export class Steak {
   constructor(kit: Kit, light: EmberLight, options: SteakOptions) {
     const curve = new BoneCurve();
     const across = new THREE.Vector2(-options.bars.y, options.bars.x);
-    const crossed = across.clone().rotateAround(new THREE.Vector2(), THREE.MathUtils.degToRad(68));
+    // croisées pour dessiner des losanges une fois mises en perspective
+    const crossed = across.clone().rotateAround(new THREE.Vector2(), THREE.MathUtils.degToRad(-62));
     const vec2 = (v: THREE.Vector2) => `vec2(${v.x.toFixed(4)}, ${v.y.toFixed(4)})`;
     const defines = `#define SEAR_STEP ${options.step.toFixed(3)}\n#define SEAR_A ${vec2(across)}\n#define SEAR_B ${vec2(crossed)}\n`;
 
@@ -414,12 +423,13 @@ export class Steak {
       pars: defines + MEAT_PARS,
       surface: MEAT_SURFACE,
       relief: MEAT_RELIEF,
+      coat: MEAT_COAT,
       emission: MEAT_EMISSION,
     });
     meat.clearcoat = 0.5;
     meat.clearcoatRoughness = 0.24;
 
-    const ivory = new THREE.Color(ALLOYS.blanc).lerp(new THREE.Color(ALLOYS.clair), 0.35);
+    const ivory = new THREE.Color(ALLOYS.blanc).lerp(new THREE.Color(ALLOYS.clair), 0.65);
     const bone = light.lit(kit.gold.make({ color: ivory, roughness: 0.34, relief: 0.4, repeat: 0.36 }), {
       name: "os",
       gilded: true,
@@ -429,7 +439,8 @@ export class Steak {
       pars: "varying vec2 vBone;",
       surface: BONE_SURFACE,
     });
-    const leaf = light.lit(kit.gold.make({ alloy: "vert", roughness: 0.26, relief: 0.4, repeat: 0.5 }), { name: "or", gilded: true, panel: 0.9 });
+    const sage = new THREE.Color(ALLOYS.vert).lerp(new THREE.Color(ALLOYS.jaune), 0.3);
+    const leaf = light.lit(kit.gold.make({ color: sage, roughness: 0.26, relief: 0.4, repeat: 0.5 }), { name: "or", gilded: true, panel: 0.9 });
 
     const parts = [meatGeometry(kit.light), collarGeometry(curve, kit.light)];
     this.add(mergeGeometries(parts), meat);
@@ -437,9 +448,9 @@ export class Steak {
     this.add(boneGeometry(curve, kit.light), bone);
 
     const garnish = this.add(paint(sprigGeometry(kit.light), "aOcc", 2, (_, n) => [0.35 + 0.65 * smooth(-0.3, 0.6, n.z), 0.1]), leaf);
-    garnish.rotation.set(-Math.PI / 2, 0, 0.12);
-    garnish.scale.setScalar(0.62);
-    garnish.position.set(-0.45, steakTop(-0.45, -0.25) + 0.05, -0.25);
+    garnish.rotation.set(-Math.PI / 2, 0, 0.2);
+    garnish.scale.setScalar(0.56);
+    garnish.position.set(-0.3, steakTop(-0.3, -0.25) + 0.05, -0.25);
   }
 
   private add(geometry: THREE.BufferGeometry, material: THREE.Material) {

@@ -1,31 +1,42 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { restaurant } from "@/content/restaurant";
-import { ACompleter } from "../a-completer";
+import { joursParticuliersProches, lireService, rangDuJour, statut } from "@/lib/horaires";
+import { useMaintenant } from "@/lib/maintenant";
 import styles from "./horaires.module.css";
 
 /** Les horaires de la semaine ; le jour même est mis en avant. */
 export function Horaires() {
-  const { horaires } = restaurant;
-  const liste = useRef<HTMLDListElement>(null);
-
-  useEffect(() => {
-    // la page est générée d’avance : le jour courant n’est connu que chez le visiteur
-    const jour = (new Date().getDay() + 6) % 7;
-    liste.current?.children[jour]?.setAttribute("data-jour", "oui");
-  }, []);
-
-  if (horaires.every((h) => !h.ferme && h.services.length === 0)) return <ACompleter>jours et heures d’ouverture</ACompleter>;
-
+  const maintenant = useMaintenant();
+  const aujourdhui = maintenant ? rangDuJour(maintenant) : -1;
   return (
-    <dl ref={liste} className={styles.horaires}>
-      {horaires.map(({ jours, services, ferme }) => (
-        <div key={jours}>
-          <dt>{jours}</dt>
-          <dd>{ferme ? "fermé" : services.length ? services.join(", ") : <ACompleter>heures</ACompleter>}</dd>
-        </div>
+    <div className={styles.horaires}>
+      <p className={styles.statut}>{maintenant ? statut(maintenant) : "\u00a0"}</p>
+      <dl>
+        {restaurant.horaires.map(({ jour, services }, i) => (
+          <div key={jour} data-jour={i === aujourdhui ? "" : undefined}>
+            <dt>{jour}</dt>
+            <dd>{services.length === 0 ? "fermé" : services.map((service) => <span key={service[0]}>{lireService(service)}</span>)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** Jours fériés et fermetures exceptionnelles des dix prochains jours. */
+export function JoursParticuliers() {
+  const maintenant = useMaintenant();
+  const jours = maintenant ? joursParticuliersProches(maintenant) : [];
+  if (jours.length === 0) return null;
+  return (
+    <ul className={styles.particuliers}>
+      {jours.map(({ date, nom, lisible, services, aConfirmer }) => (
+        <li key={date}>
+          <strong>{nom}</strong>, {lisible}&nbsp;: {services.length === 0 ? "fermé" : services.map(lireService).join(", ")}
+          {aConfirmer && ", à confirmer par téléphone"}.
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }

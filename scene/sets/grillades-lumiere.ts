@@ -41,6 +41,11 @@ vec3 panelLight(vec3 r, float rough){
   return vec3(1., .82, .58) * e.x * e.y * (.75 - .35 * q.x);
 }
 
+// Réflecteur bas, côté visiteur : les faces qui nous regardent restent dorées au lieu de refléter le vide.
+vec3 fillLight(vec3 r, float rough){
+  return vec3(.34, .215, .10) * smoothstep(-.35 - rough * .4, .75, r.z) * (1. - smoothstep(.35, 1.05, abs(r.y + .28)));
+}
+
 // Le rayon réfléchi atteint-il le lit de braises ? La rugosité élargit le lobe et noie les détails.
 vec3 emberLight(vec3 p, vec3 r, float rough){
   float open = .08 + rough * .55;
@@ -77,6 +82,7 @@ export interface LitOptions {
   surface?: string;
   relief?: string;
   emission?: string;
+  coat?: string;
 }
 
 export class EmberLight {
@@ -102,7 +108,7 @@ export class EmberLight {
   lit(material: THREE.MeshPhysicalMaterial, options: LitOptions): THREE.MeshPhysicalMaterial {
     const base = material.onBeforeCompile;
     const { uniforms } = this;
-    const { vertexPars = "", vertexMain = "", pars = "", surface = "", relief = "", emission = "" } = options;
+    const { vertexPars = "", vertexMain = "", pars = "", surface = "", relief = "", emission = "", coat = "" } = options;
     material.onBeforeCompile = (shader, renderer) => {
       base.call(material, shader, renderer);
       Object.assign(shader.uniforms, uniforms, options.uniforms, { uPanel: { value: options.panel ?? 1 } });
@@ -140,6 +146,7 @@ export class EmberLight {
         )
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${relief}`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${emission}\n${options.gilded ? GILD_EDGE : ""}`)
+        .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${coat}`)
         .replace(
           "#include <lights_fragment_maps>",
           `#include <lights_fragment_maps>
@@ -147,12 +154,14 @@ export class EmberLight {
              vec3 n = setDirection(geometryNormal), v = setDirection(geometryViewDir);
              float room = vOcc.x * oliveShade(vSet, n);
              vec3 r = normalize(mix(reflect(-v, n), n, pow4(material.roughness)));
-             radiance = (radiance + panelLight(r, material.roughness) * uPanel) * room;
+             // la nuit bleue de la pièce, réchauffée : un bleu franc ferait virer la viande
+             radiance *= vec3(1., .90, .70);
+             radiance = (radiance + (panelLight(r, material.roughness) + fillLight(r, material.roughness)) * uPanel) * room;
              radiance += emberLight(vSet, r, material.roughness) * vOcc.y;
              #ifdef USE_CLEARCOAT
                vec3 cn = setDirection(geometryClearcoatNormal);
                vec3 cr = reflect(-v, cn);
-               clearcoatRadiance = (clearcoatRadiance + panelLight(cr, material.clearcoatRoughness) * uPanel * 2.) * room;
+               clearcoatRadiance = (clearcoatRadiance * vec3(1., .90, .70) + panelLight(cr, material.clearcoatRoughness) * uPanel * 2.) * room;
                clearcoatRadiance += emberLight(vSet, cr, material.clearcoatRoughness) * vOcc.y * 2.;
              #endif
            }`,

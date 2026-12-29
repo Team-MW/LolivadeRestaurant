@@ -1,7 +1,7 @@
 /** Les textes du site. \u00a0 et \u202f sont des espaces insécables (typographie française). */
 export const textes = {
-  titreSite: "L’Olivade, restaurant, pizzeria, grillades et pâtes",
-  description: "L’Olivade, restaurant et pizzeria : des pizzas, des grillades et des pâtes. La carte, les horaires, l’adresse et la réservation.",
+  titreSite: "L’Olivade, restaurant et pizzeria à Blagnac",
+  description: "Pizzas, grillades et pâtes à Blagnac, 5 avenue Léonard de Vinci. Ouvert midi et soir, du lundi au samedi. Réservation au 05 61 71 40 00.",
 
   enseigne: {
     invitation: "Suivez l’olive",
@@ -45,7 +45,8 @@ export const textes = {
 
   reserver: {
     titre: "Réserver",
-    confirmation: "La table est à vous dès que le restaurant vous a répondu.",
+    parTelephone: "Il n’y a plus qu’à le dire au téléphone.",
+    parEcrit: "La table est à vous dès que le restaurant vous a répondu.",
   },
 
   venir: {

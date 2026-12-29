@@ -1,45 +1,26 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { telephoneLien } from "@/content/infos";
+import { useState } from "react";
+import { telephoneLien, telephoneMobile } from "@/content/infos";
 import { restaurant } from "@/content/restaurant";
 import { textes } from "@/content/textes";
+import { joursOuverts, lireHeure, statut, type JourOuvert } from "@/lib/horaires";
+import { useMaintenant } from "@/lib/maintenant";
 import { ACompleter } from "../a-completer";
 import styles from "./reservation.module.css";
 
-const JOURS_PROPOSES = 21;
 const CONVIVES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12];
+const HEURE_HABITUELLE = "20:00";
 
-interface Jour {
-  valeur: string;
-  /** Dans la phrase : « demain », « vendredi 2 janvier ». */
-  nom: string;
-}
+/** Avant que l’heure du visiteur soit connue (page générée d’avance). */
+const EN_ATTENTE: JourOuvert[] = [{ valeur: "", nom: "ce soir", creneaux: [HEURE_HABITUELLE] }];
 
-/** Les prochains jours, calculés chez le visiteur : la page, elle, est générée d’avance. */
-function prochainsJours(aujourdhui: Date): Jour[] {
-  const format = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  return Array.from({ length: JOURS_PROPOSES }, (_, i) => {
-    const date = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate() + i);
-    const nom = i === 0 ? "aujourd’hui" : i === 1 ? "demain" : format.format(date).replace(" 1 ", " 1er ");
-    return { valeur: String(i), nom };
-  });
-}
-
-let jours: Jour[] = [];
-const AVANT: Jour[] = [{ valeur: "0", nom: "aujourd’hui" }];
-const lireJours = () => (jours.length ? jours : (jours = prochainsJours(new Date())));
-
-const heure = (creneau: string) => {
-  const [h, m] = creneau.split(":");
-  return `${Number(h)}\u00a0h${m === "00" ? "" : `\u00a0${m}`}`;
-};
 const personnes = (n: number) => `${n}\u00a0${n > 1 ? "personnes" : "personne"}`;
 
 interface ChoixProps {
   nom: string;
   /** Ponctuation collée au mot. */
-  suite?: string;
+  suite: string;
   valeur: string;
   options: { valeur: string; nom: string }[];
   onChange: (valeur: string) => void;
@@ -65,17 +46,22 @@ function Choix({ nom, suite, valeur, options, onChange }: ChoixProps) {
   );
 }
 
-/** « Une table pour 2 personnes, demain, à 20 h » : la phrase devient l’appel, le message ou la réservation en ligne. */
+/**
+ * « Une table pour 2 personnes, ce soir, à 20 h. » La phrase devient le message envoyé (WhatsApp, SMS, e-mail)
+ * ou, avec un simple téléphone fixe, celle qu’il ne reste qu’à dire.
+ */
 export function Reservation() {
-  const { creneaux, creneauParDefaut, email, telephone, whatsapp, liens, nom } = restaurant;
-  const liste = useSyncExternalStore(
-    () => () => {},
-    lireJours,
-    () => AVANT,
-  );
+  const { email, telephone, whatsapp, liens, nom } = restaurant;
+  const maintenant = useMaintenant();
+  const jours = maintenant ? joursOuverts(maintenant) : EN_ATTENTE;
+
   const [convives, setConvives] = useState(2);
-  const [jour, setJour] = useState("0");
-  const [creneau, setCreneau] = useState(creneauParDefaut);
+  const [jourChoisi, setJour] = useState("");
+  const [heureChoisie, setHeure] = useState(HEURE_HABITUELLE);
+
+  // un jour ou une heure qui n’existe plus (il se fait tard, on change de jour) laisse place au plus proche
+  const jour = jours.find((j) => j.valeur === jourChoisi) ?? jours[0];
+  const heure = [heureChoisie, HEURE_HABITUELLE].find((h) => jour.creneaux.includes(h)) ?? jour.creneaux[0];
 
   const changerConvives = (valeur: string) => {
     setConvives(Number(valeur));
@@ -83,12 +69,10 @@ export function Reservation() {
     window.dispatchEvent(new CustomEvent("convives", { detail: Number(valeur) }));
   };
 
-  const date = (liste.find((j) => j.valeur === jour) ?? liste[0]).nom;
-  const message = encodeURIComponent(
-    `Bonjour, je souhaite réserver une table pour ${personnes(convives)}, ${date}, à ${heure(creneau)}. Merci\u00a0!`.replace(/\u00a0/g, " "),
-  );
+  const phrase = `une table pour ${personnes(convives)}, ${jour.nom}, à ${lireHeure(heure)}`;
+  const message = encodeURIComponent(`Bonjour, je souhaite réserver ${phrase}. Merci !`.replace(/\u00a0/g, " "));
   const sujet = encodeURIComponent(`Réservation, ${nom}`);
-  const contact = telephone || whatsapp || email || liens.reservation;
+  const parEcrit = whatsapp || email || telephoneMobile;
 
   return (
     <div className={styles.reservation}>
@@ -101,8 +85,8 @@ export function Reservation() {
           options={CONVIVES.map((n) => ({ valeur: String(n), nom: personnes(n) }))}
           onChange={changerConvives}
         />{" "}
-        <Choix nom="Jour" suite="," valeur={jour} options={liste} onChange={setJour} /> à{" "}
-        <Choix nom="Heure" suite="." valeur={creneau} options={creneaux.map((c) => ({ valeur: c, nom: heure(c) }))} onChange={setCreneau} />
+        <Choix nom="Jour" suite="," valeur={jour.valeur} options={jours} onChange={setJour} /> à{" "}
+        <Choix nom="Heure" suite="." valeur={heure} options={jour.creneaux.map((c) => ({ valeur: c, nom: lireHeure(c) }))} onChange={setHeure} />
       </p>
 
       <div className={styles.actions}>
@@ -117,23 +101,26 @@ export function Reservation() {
           </a>
         )}
         {telephone && (
-          <>
-            <a className="bouton" href={`tel:${telephoneLien}`}>
-              Appeler le {telephone.replace(/ /g, "\u00a0")}
-            </a>
-            <a className={`lien ${styles.sms}`} href={`sms:${telephoneLien}?&body=${message}`}>
-              Envoyer par SMS
-            </a>
-          </>
+          <a className="bouton" href={`tel:${telephoneLien}`}>
+            Appeler le {telephone.replace(/ /g, "\u00a0")}
+          </a>
+        )}
+        {telephoneMobile && (
+          <a className={`lien ${styles.sms}`} href={`sms:${telephoneLien}?&body=${message}`}>
+            Envoyer par SMS
+          </a>
         )}
         {email && (
           <a className="lien" href={`mailto:${email}?subject=${sujet}&body=${message}`}>
             Envoyer par e-mail
           </a>
         )}
-        {!contact && <ACompleter>numéro de réservation</ACompleter>}
+        {!telephone && !parEcrit && !liens.reservation && <ACompleter>numéro de réservation</ACompleter>}
       </div>
-      {contact && !liens.reservation && <p className={styles.confirmation}>{textes.reserver.confirmation}</p>}
+
+      <p className={styles.suite}>
+        {parEcrit ? textes.reserver.parEcrit : textes.reserver.parTelephone} {maintenant && <strong>{statut(maintenant)}.</strong>}
+      </p>
     </div>
   );
 }

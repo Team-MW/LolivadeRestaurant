@@ -56,6 +56,9 @@ const CAMBRURE = (() => {
   };
 })();
 
+/** La tête est galbée en travers, comme une cuillère à peine creusée : les reflets y glissent. */
+const galbe = (x: number, y: number) => 0.15 * (x / LARGEUR_TETE) ** 2 * (1 - smoothstep(y, FOURCHETTE.racine + 0.5, FOURCHETTE.col - 0.1));
+
 const centreFente = (k: number, y: number) => (k - 1) * ENTRAXE * resserrement(y);
 const demiFente = (y: number) => 0.5 * ENTRAXE * resserrement(y) - demiDent(y);
 const FOND = FOURCHETTE.racine - demiFente(FOURCHETTE.racine);
@@ -122,8 +125,8 @@ export function fourchetteGeometry(finesse = 1): THREE.BufferGeometry {
     const enBas = y < FOURCHETTE.racine;
     const creux = demiFente(y) * arrondi((FOURCHETTE.racine - y) / demiFente(FOURCHETTE.racine));
     const echelle = enBas ? 1 : contour(y) / LARGEUR_TETE;
-    const z = CAMBRURE(y);
-    const dz = (CAMBRURE(y + 0.02) - CAMBRURE(y - 0.02)) / 0.04;
+    const cambre = CAMBRURE(y);
+    const pente = (CAMBRURE(y + 0.02) - CAMBRURE(y - 0.02)) / 0.04;
     const df = (fermeture(y + e) - fermeture(y - e)) / (2 * e);
     for (let bande = 0; bande < 4; bande++) {
       let xa = bande === 0 ? -contour(y) : centreFente(bande - 1, y) * echelle + creux;
@@ -140,12 +143,15 @@ export function fourchetteGeometry(finesse = 1): THREE.BufferGeometry {
           const p = arrondi(q);
           const h = bombe(plein, y);
           const relief = h * ferme;
-          const pente = (relief * (1 - q)) / (biseau * Math.max(ferme, 0.05));
+          const chute = (relief * (1 - q)) / (biseau * Math.max(ferme, 0.05));
+          const z = cambre + galbe(x, y);
+          const zx = (galbe(x + e, y) - galbe(x - e, y)) / (2 * e);
+          const zy = pente + (galbe(x, y + e) - galbe(x, y - e)) / (2 * e);
           const dx = (distance(plein + e, y) - distance(plein - e, y)) / (2 * e);
           const dy = (distance(plein, y + e) - distance(plein, y - e)) / (2 * e);
           const hx = (bombe(plein + e, y) - bombe(plein - e, y)) / (2 * e);
           const hy = ((bombe(plein, y + e) - bombe(plein, y - e)) / (2 * e)) * ferme + h * df;
-          n.set(-(hx * p * p + pente * dx), -(face * dz * p + hy * p * p + pente * dy), face * p);
+          n.set(-(face * zx * p + hx * p * p + chute * dx), -(face * zy * p + hy * p * p + chute * dy), face * p);
           if (ferme < 0.02) n.set(0, y < 0 ? -1 : 1, 0);
           n.normalize();
           positions.set([x, y, z + face * relief * p], v * 3);

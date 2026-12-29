@@ -7,7 +7,7 @@ import { cheeseHeight, seeded, WEDGE } from "./pizza-recipe";
 const { clamp, smoothstep } = THREE.MathUtils;
 
 /** Durée de chute d’une garniture, en p. */
-const FALL = 0.17;
+const FALL = 0.11;
 
 /** Une garniture posée : centre, orientation et emprise au sol (demi-longueur, demi-largeur). */
 interface Spot {
@@ -33,12 +33,12 @@ export const HERO = { length: 0.42, width: 0.31 };
 /** Mise en place : trois paires de feuilles en triangle, les olives dans les vides. */
 const SPOTS: readonly Spot[] = [
   { kind: "olive", x: 0, z: 0, angle: 0, length: HERO.length * 0.8, width: HERO.width * 0.8 },
-  at("leaf", 1.16, 50, 14, 0.62, 0.21, 2),
-  at("leaf", 1.36, 80, 128, 0.54, 0.19, 0),
-  at("leaf", 1.2, 172, 232, 0.62, 0.21, 3),
-  at("leaf", 1.4, 205, 160, 0.54, 0.19, 1),
-  at("leaf", 1.2, 290, 2, 0.62, 0.21, 2),
-  at("leaf", 1.36, 324, 262, 0.54, 0.19, 0),
+  at("leaf", 1.16, 50, 14, 0.62, 0.235, 2),
+  at("leaf", 1.36, 80, 128, 0.54, 0.21, 0),
+  at("leaf", 1.2, 172, 232, 0.62, 0.235, 3),
+  at("leaf", 1.4, 205, 160, 0.54, 0.21, 1),
+  at("leaf", 1.2, 290, 2, 0.62, 0.235, 2),
+  at("leaf", 1.36, 324, 262, 0.54, 0.21, 0),
   at("ring", 1.52, 20, 0, 0.18, 0.18),
   at("ring", 1.02, 112, 0, 0.18, 0.18),
   at("ring", 1.56, 144, 0, 0.18, 0.18),
@@ -79,7 +79,7 @@ function laidLeaf(spot: Spot, light: boolean): THREE.BufferGeometry {
   const scale = (spot.length * 2) / tip.length();
   // grand axe sur x : on élargit un peu, la vue plongeante l’écrase
   geometry.rotateY(Math.atan2(tip.z, tip.x));
-  geometry.scale(scale, scale * 0.9, scale * 1.28);
+  geometry.scale(scale, scale * 0.9, scale * 1.45);
   geometry.rotateY(-spot.angle);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -163,7 +163,7 @@ export function createToppings(kit: Kit, studio: Studio, landing: number, arriva
         // l’ombre glisse un peu vers l’avant droit, à l’opposé du panneau
         const { u, v, width } = footprint(spot, x - 0.012, z - 0.02);
         const edge = Math.max(v - width, 0) + Math.max(Math.abs(u) - 1, 0) * spot.length;
-        const shade = 0.78 * (1 - smoothstep(edge, 0, 0.1)) ** 2;
+        const shade = (spot.kind === "leaf" ? 0.58 : 0.75) * (1 - smoothstep(edge, 0, 0.09)) ** 2;
         if (shade > out.shade) {
           out.shade = shade;
           out.time = times[i];

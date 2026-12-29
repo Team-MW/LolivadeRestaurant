@@ -81,24 +81,31 @@ vec2 cells(vec3 p){
 }`;
 
 const LUMP_SURFACE = /* glsl */ `
-vec3 lp = vLocal * vLump.z * 5.2 + vLump.x * 23.;
-float ash = fbm(lp * 1.6);
-vec2 cell = cells(lp + ash * .5);
-float crack = 1. - smoothstep(.015, .15, cell.y - cell.x);
-diffuseColor.rgb *= mix(.35 + .9 * ash, 5., smoothstep(.45, .62, vEdge + ash * .2) * .6);
-diffuseColor.rgb *= 1. - crack * .8;`;
+vec3 lp = vLocal * vLump.z * 4.2 + vLump.x * 23.;
+float ash = fbm(lp * 2.1);
+float fine = fbm(lp * 6.3 + 9.);
+// les fissures ne courent pas partout : elles s’ouvrent là où la croûte a cédé
+vec2 cell = cells(lp + (ash - .5) * 1.5);
+float yield = smoothstep(.40, .62, fbm(lp * .9 + 40.));
+float crack = (1. - smoothstep(.0, .05 + .07 * yield, cell.y - cell.x + (fine - .5) * .06)) * yield;
+float worn = smoothstep(.30, .60, vEdge + (fine - .5) * .5);
+// cendre dorée sur les arêtes, charbon noir ailleurs
+diffuseColor.rgb = mix(vec3(.010, .007, .006), vec3(.34, .20, .075), worn * .55 + smoothstep(.52, .78, ash) * .22);
+roughnessFactor = mix(.62, .38, worn);`;
 
 const LUMP_EMISSION = /* glsl */ `
 {
   vec3 up = setDirection(normal);
   // respiration lente : chaque zone du lit a son souffle
   float breath = .5 + .5 * sin(uTime * (.30 + .35 * vLump.x) + vLump.x * 40. + vnoise(vec3(vSet.xz * 1.3, uTime * .13)) * 6.);
-  float deep = 1. - smoothstep(-.36, .06, vSet.y - vLump.w);
-  float open = 1. - smoothstep(-.35, .75, up.y);
-  float heat = vLump.y * (.55 + .45 * breath);
-  float t = heat * (crack * (.62 + .3 * open) + open * (.30 + .30 * ash) + deep * .42);
-  t *= .55 + .45 * uHeat;
-  totalEmissiveRadiance += incandescence(t * 1.05) * (.35 + .65 * uHeat);
+  // la chaleur vient d’en dessous et des voisins ; la face exposée à l’air se couvre de cendre
+  float deep = 1. - smoothstep(-.30, .02, vSet.y - vLump.w);
+  float open = 1. - smoothstep(-.55, .60, up.y);
+  float glow = deep * .58 + open * .72;
+  glow *= .35 + 1.15 * smoothstep(.30, .70, fine * .55 + ash * .55);
+  float t = vLump.y * (.62 + .38 * breath) * (glow + crack * .62);
+  t = min(t, .98) * (.62 + .38 * uHeat);
+  totalEmissiveRadiance += incandescence(t) * (.35 + .65 * uHeat) * (1. - .45 * worn);
 }`;
 
 export interface EmberOptions {
@@ -124,21 +131,21 @@ export class Embers {
       emission: LUMP_EMISSION,
     });
 
-    const count = kit.light ? 62 : 112;
+    const count = kit.light ? 84 : 150;
     const variants = 3;
     const lumps: { matrix: THREE.Matrix4; data: number[] }[][] = Array.from({ length: variants }, () => []);
     const euler = new THREE.Euler(), quaternion = new THREE.Quaternion();
     for (let i = 0; i < count; i++) {
-      const f = Math.sqrt((i + 0.5) / count) * 1.12;
+      const f = Math.sqrt((i + 0.5) / count) * 1.03;
       const a = i * 2.39996 + (random() - 0.5) * 0.7;
-      const r = bed.w * f * (1 + (random() - 0.5) * 0.12);
-      const mound = 0.24 * Math.max(0, 1 - f * f);
-      const size = (kit.light ? 1.3 : 1) * THREE.MathUtils.lerp(0.29, 0.15, f * f) * (0.78 + random() * 0.55);
+      const r = bed.w * f * (1 + (random() - 0.5) * 0.09);
+      const mound = 0.26 * Math.max(0, 1 - f * f);
+      const size = (kit.light ? 1.3 : 1) * THREE.MathUtils.lerp(0.25, 0.15, f ** 3) * (0.7 + random() * 0.65);
       const top = bed.y + mound;
       const position = new THREE.Vector3(bed.x + Math.cos(a) * r, top - size * 0.75 - random() * 0.12, bed.z + Math.sin(a) * r);
       quaternion.setFromEuler(euler.set(random() * TAU, random() * TAU, random() * TAU));
-      const scale = new THREE.Vector3(1.15, 0.8 + random() * 0.2, 0.85 + random() * 0.25).multiplyScalar(size);
-      const heat = THREE.MathUtils.clamp(1.12 - f * f * 0.85 + (random() - 0.5) * 0.3, 0.12, 1.1);
+      const scale = new THREE.Vector3(1.15 + random() * 0.35, 0.72 + random() * 0.2, 0.85 + random() * 0.2).multiplyScalar(size);
+      const heat = THREE.MathUtils.clamp(1.08 - f ** 3 * 0.95 + (random() - 0.5) * 0.35, 0.1, 1.1);
       lumps[i % variants].push({ matrix: new THREE.Matrix4().compose(position, quaternion, scale), data: [random(), heat, size, top] });
     }
     lumps.forEach((list, v) => {

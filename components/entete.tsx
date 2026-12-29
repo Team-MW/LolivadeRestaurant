@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { liens, ouvertureReservation } from "@/content/navigation";
 import styles from "./entete.module.css";
+import { EtatDuJour } from "./etat-du-jour";
 import { Logo } from "./logo";
 
 /** Bandeau du haut. Il change d’encre selon ce qui passe dessous : l’enseigne, la nuit ou la feuille d’or. */
@@ -31,6 +32,7 @@ export function Entete({ accueil = false }: { accueil?: boolean }) {
       <Link href="/" className={styles.logo} aria-label="L’Olivade, accueil">
         <Logo />
       </Link>
+      {accueil && <EtatDuJour className={styles.etat} />}
       <nav className={styles.nav} aria-label="Navigation principale">
         {liens(accueil).map(({ href, nom }) => (
           <Link key={href} href={href}>

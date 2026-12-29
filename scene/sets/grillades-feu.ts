@@ -20,30 +20,32 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
 
-// Une flamme est un voile : ses bords brillent plus que son cœur, et elle se déchire en montant.
+// Une flamme est une nappe de lumière : vive sur son bord extérieur, presque vide au cœur.
 const FLAME_FRAGMENT = /* glsl */ `
 varying vec2 vP;
 varying vec4 vShape;
 uniform float uTime, uHeat;
 ${NOISE_GLSL}
+${INCANDESCENCE_GLSL}
+// un pan de flamme : bord net dehors, lumière qui s’éteint vers l’intérieur
+float sheet(float x, float y, float s, float t, float girth){
+  float sway = (vnoise(vec3(y * 1.3 - t * .9, s, t * .21)) - .5) * 1.5 * y;
+  sway += (vnoise(vec3(y * 3.6 - t * 2.0, s + 5., t * .3)) - .5) * .42 * smoothstep(0., .4, y);
+  float w = girth * pow(y + .01, .42) * pow(max(1. - y, 0.), 1.15) + .004;
+  float d = abs(x - sway);
+  float inside = smoothstep(w, w * .80, d);
+  return inside * (.10 + .90 * exp(-max(w - d, 0.) / w * 3.6)) * smoothstep(0., .05, w);
+}
 void main(){
   float s = vShape.z * 37.;
-  float t = uTime * (.75 + .35 * vShape.z);
-  float y = vP.y;
-  float x = vP.x;
-  x += (vnoise(vec3(y * 1.5 - t * 1.1, s, t * .25)) - .5) * 1.25 * y;
-  x += (vnoise(vec3(x * 2.4, y * 4.2 - t * 2.4, s + 7.)) - .5) * .42 * smoothstep(0., .5, y);
-  float w = .50 * pow(y + .015, .38) * pow(max(1. - y, 0.), .95) + .015;
-  float d = abs(x) / w;
-  float veil = smoothstep(1., .55, d);
-  float rim = smoothstep(1.02, .82, d) * smoothstep(.30, .86, d);
-  float tongue = vnoise(vec3(x * 3.5 + s, y * 3.1 - t * 2.1, t * .5));
-  float body = veil * (.16 + .30 * tongue) + rim * (.55 + .5 * tongue);
-  body *= smoothstep(0., .10, y) * (1. - smoothstep(.45, 1., y + (tongue - .5) * .5));
-  // chaque flamme naît, danse et s’éteint
-  float life = smoothstep(.30, .72, vnoise(vec3(t * .32, s * 1.7, 3.)));
-  vec3 c = mix(vec3(2.6, .98, .16), vec3(1.5, .22, .018), smoothstep(.05, .75, y));
-  gl_FragColor = vec4(c * body * life * vShape.w * uHeat, 1.);
+  float t = uTime * (.62 + .3 * vShape.z) + s;
+  float y = vP.y, x = vP.x;
+  float f = sheet(x, y, s, t, .44) + .75 * sheet(x + .10, min(y * 1.35, 1.), s + 11., t * 1.13, .27) + .6 * sheet(x - .13, min(y * 1.7, 1.), s + 23., t * .9, .22);
+  // elle se déchire en montant, puis naît et meurt lentement
+  f *= smoothstep(.0, .5, 1.12 - y - .75 * vnoise(vec3(x * 2.6 + s, y * 3.4 - t * 1.7, t * .4)));
+  f *= smoothstep(0., .16, y) * smoothstep(.28, .70, vnoise(vec3(t * .30, s * 1.7, 3.)));
+  float heat = clamp(f * (1.05 - .62 * y), 0., 1.);
+  gl_FragColor = vec4(incandescence(heat * .78) * f * vShape.w * uHeat, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -97,14 +99,13 @@ void main(){
     shown = step(.0001, phase) * step(phase, 1.);
   }
   float age = phase * life;
-  float trail = mix(.05, .16, aSeed.y) * (aKind > .5 ? .7 : 1.);
+  float trail = mix(.035, .15, aSeed.y * aSeed.y) * (aKind > .5 ? .6 : 1.);
   vec3 p = place(max(age - along * trail, 0.), cycle);
   vec3 q = place(max(age - along * trail, 0.) + .02, cycle);
   vec4 vp = modelViewMatrix * vec4(p, 1.), vq = modelViewMatrix * vec4(q, 1.);
   vec2 dir = vq.xy - vp.xy;
   dir = length(dir) > 1e-5 ? normalize(dir) : vec2(0., 1.);
-  float size = mix(.007, .019, pow(aSeed.z, 3.)) * (1. - .55 * along);
-  size = max(size, uPixel * -vp.z * .75);
+  float size = max(mix(.0055, .015, pow(aSeed.z, 4.)), uPixel * -vp.z);
   vp.xy += vec2(-dir.y, dir.x) * side * size * shown;
   vHeat = (1. - smoothstep(.15, 1., phase)) * smoothstep(0., .06, phase) * shown;
   // scintillement de la braise qui tourne sur elle-même
@@ -120,8 +121,10 @@ varying float vAcross;
 varying float vTail;
 ${INCANDESCENCE_GLSL}
 void main(){
-  float body = (1. - vAcross * vAcross) * (1. - vTail) * (1. - vTail);
-  gl_FragColor = vec4(incandescence(.30 + .75 * vHeat) * body * smoothstep(0., .25, vHeat) * 1.7, 1.);
+  // tête ronde, traîne qui s’effile
+  float width = smoothstep(0., .12, vTail) * (1. - vTail);
+  float body = max(0., 1. - abs(vAcross) / max(width, .001));
+  gl_FragColor = vec4(incandescence(.34 + .72 * vHeat) * body * (1. - vTail) * smoothstep(0., .25, vHeat) * 2.4, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

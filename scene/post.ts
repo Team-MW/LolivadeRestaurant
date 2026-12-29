@@ -46,7 +46,8 @@ void main(){
 const COMPOSITE = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tMap, tBloom;
-uniform float uBloom, uExposure, uTime, uVignette, uAspect;
+uniform float uBloom, uExposure, uTime, uVignette, uAspect, uShadeAmount;
+uniform vec4 uShade;
 vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
 vec3 aces(vec3 c){
   const mat3 I = mat3(.59719,.07600,.02840, .35458,.90834,.13383, .04823,.01566,.83777);
@@ -58,6 +59,7 @@ void main(){
   vec3 c = texture2D(tMap, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
   vec2 q = (vUv - .5) * vec2(min(uAspect, 1.4), 1.);
   c *= 1. - uVignette * smoothstep(.35, 1.05, length(q));
+  c *= 1. - uShadeAmount * smoothstep(1., .3, length((vUv - uShade.xy) / uShade.zw));
   c = aces(c);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));
   // grain : évite les bandes dans les noirs bleutés
@@ -70,6 +72,9 @@ void main(){
 export class Post {
   exposure = 1;
   bloom = 0.055;
+  /** Voile sombre derrière un texte : centre et rayons, en fractions de l’image (origine en bas à gauche). */
+  readonly shade = new THREE.Vector4(0.5, 0.5, 1, 1);
+  shadeAmount = 0;
   private readonly main: THREE.WebGLRenderTarget;
   private readonly down: THREE.WebGLRenderTarget[] = [];
   private readonly up: THREE.WebGLRenderTarget[] = [];
@@ -93,7 +98,7 @@ export class Post {
     this.downMat = make({ tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, DOWN);
     this.upMat = make({ tMap: { value: null }, tBase: { value: null }, uTexel: { value: new THREE.Vector2() }, uMix: { value: 1 } }, UP);
     this.outMat = make(
-      { tMap: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uExposure: { value: 1 }, uTime: { value: 0 }, uVignette: { value: 0.35 }, uAspect: { value: 1 } },
+      { tMap: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uExposure: { value: 1 }, uTime: { value: 0 }, uVignette: { value: 0.35 }, uAspect: { value: 1 }, uShade: { value: this.shade }, uShadeAmount: { value: 0 } },
       COMPOSITE,
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outMat);
@@ -150,6 +155,7 @@ export class Post {
     o.uBloom.value = this.bloom;
     o.uExposure.value = this.exposure;
     o.uTime.value = time;
+    o.uShadeAmount.value = this.shadeAmount;
     this.pass(this.outMat, null);
     renderer.autoClear = autoClear;
   }

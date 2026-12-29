@@ -76,7 +76,7 @@ Fall fall(float weight){
   at.y += span * (.5 - run);
 
   // premières feuilles, puis départ : elles suivent l’olive
-  float before = 1. - clamp((uP - .01 - s.y * .09) / .16, 0., 1.);
+  float before = 1. - clamp((uP - .04 - s.y * .08) / .15, 0., 1.);
   float after = clamp((uP - .74 - s.z * .09) / .16, 0., 1.);
   at.y += span * (before * before - after * after * 1.05);
 
@@ -101,12 +101,12 @@ Fall fall(float weight){
   at.xy += normalize(hand + 1e-4) * stir * .3 * aPlace.z;
 
   // une feuille sur trois vrille autour de sa nervure, les autres roulent d’un bord sur l’autre
-  float whirl = step(.66, r.w) * leaf * (1. - close);
+  float whirl = step(.66, r.w) * leaf * step(.6, aPlace.z) * step(aPlace.z, 1.4);
   float roll = sin(a + .7) * .85 + (r.y - .5) * .9;
   float spin = mix(roll, (uTime * mix(.5, 1.3, s.y) + uP * 4.) * sign(s.x - .5) + r.y * TAU, whirl) + (gust * .7 + stir * 1.6) * sign(s.z - .5);
   float pitch = sin(a * .71 + s.z * TAU) * .5 + (r.z - .5) * .8 - gust * .4;
   // tout près de l’objectif les feuilles tombent droites, face à la lumière : elles restent sur le bord du cadre
-  spin = mix(spin, sin(a + .7) * .5 + (r.y - .5) * .4, close);
+  spin = mix(spin, sin(a + .7) * .38 + (r.y - .5) * .3, close);
   pitch = mix(pitch, sin(a * .71 + s.z * TAU) * .25 - .28, close);
   // jamais à l’horizontale : une feuille couchée dessine une bouche, une olive couchée un visage
   float heading = (r.x - .5) * mix(1.95, 1.1, close) + step(.5, r.w) * 3.14159 * leaf;
@@ -207,7 +207,7 @@ export function fallingBlur(material: THREE.MeshPhysicalMaterial, weather: Weath
   material.side = THREE.DoubleSide;
   material.forceSinglePass = true;
   return graft(material, weather, "flou", {
-    head: "attribute vec2 aAcross;\nattribute vec3 aCuts;\nuniform float uAperture;\nvarying vec4 vCuts;\nvarying float vFade;",
+    head: "attribute vec2 aAcross;\nattribute vec4 aCuts;\nuniform float uAperture;\nvarying vec4 vCuts;\nvarying float vFade;",
     normal: /* glsl */ `
       float blur = uAperture * abs(1. - aPlace.z) / aPlace.w;
       float x = mix(-blur, aCuts.z + blur, position.z);
@@ -227,13 +227,13 @@ export function fallingBlur(material: THREE.MeshPhysicalMaterial, weather: Weath
       transformed = f.turn * twist * transformed * f.size + f.at;
       // translucide, elle peut fondre sans voile ; et une feuille proche est grande : son ombre se calcule sommet par sommet
       float edge = margin(onScreen(transformed));
-      vFade = aPlace.z < 1. ? smoothstep(0., .35, edge) : f.light;
+      vFade = (aPlace.z < 1. ? smoothstep(0., .35, edge) : f.light) * smoothstep(0., 2.4 * blur, aCuts.w);
       vLight = aPlace.z < 1. ? edge : 1.;`,
     fragmentHead: /* glsl */ `
       varying vec4 vCuts;
       varying float vFade;
       float ramp(float x){ return smoothstep(-1., 1., x); }`,
-    output: /* glsl */ `diffuseColor.a = vFade * clamp(ramp(vCuts.x) - ramp(vCuts.y) + ramp(vCuts.z) - ramp(vCuts.w), 0., 1.);`,
+    output: "diffuseColor.a = vFade * smoothstep(0., .8, ramp(vCuts.x) - ramp(vCuts.y) + ramp(vCuts.z) - ramp(vCuts.w));",
     uniforms: { uAperture: { value: aperture } },
   });
 }
