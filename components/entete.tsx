@@ -1,0 +1,46 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { liens, ouvertureReservation } from "@/content/navigation";
+import styles from "./entete.module.css";
+import { Logo } from "./logo";
+
+/** Bandeau du haut. Il change d’encre selon ce qui passe dessous : l’enseigne, la nuit ou la feuille d’or. */
+export function Entete({ accueil = false }: { accueil?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const entete = ref.current;
+    if (!entete) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { isIntersecting, target } of entries) {
+          if (isIntersecting) entete.dataset.sur = (target as HTMLElement).dataset.fond;
+        }
+      },
+      { rootMargin: "-40px 0px -94% 0px" },
+    );
+    document.querySelectorAll("[data-fond]").forEach((zone) => observer.observe(zone));
+    return () => observer.disconnect();
+  }, []);
+
+  const reserver = ouvertureReservation(accueil);
+  return (
+    <header ref={ref} className={styles.entete} data-sur={accueil ? "enseigne" : "nuit"}>
+      <Link href="/" className={styles.logo} aria-label="L’Olivade, accueil">
+        <Logo />
+      </Link>
+      <nav className={styles.nav} aria-label="Navigation principale">
+        {liens(accueil).map(({ href, nom }) => (
+          <Link key={href} href={href}>
+            {nom}
+          </Link>
+        ))}
+        <Link className={`bouton ${styles.reserver}`} {...reserver}>
+          Réserver
+        </Link>
+      </nav>
+    </header>
+  );
+}

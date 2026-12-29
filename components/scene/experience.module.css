@@ -1,0 +1,20 @@
+.canvas {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  /* hauteur fixe : la barre d’adresse du téléphone ne redimensionne pas la scène */
+  height: 100lvh;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s;
+}
+
+:global(html[data-scene="prete"]) .canvas {
+  opacity: 1;
+}
+
+:global(html[data-scene="fixe"]) .canvas {
+  display: none;
+}

@@ -1,0 +1,178 @@
+import * as THREE from "three";
+import { NOISE_GLSL } from "../glsl";
+import { glsl } from "./grillades-outils";
+
+/** Couleur de la braise selon sa chaleur, de la croûte éteinte au cœur jaune (linéaire, HDR). */
+export const INCANDESCENCE_GLSL = /* glsl */ `
+vec3 incandescence(float t){
+  t = clamp(t, 0., 1.);
+  vec3 c = vec3(1.9, .20, .012) * smoothstep(.02, .55, t);
+  c += vec3(2.6, 1.05, .07) * smoothstep(.38, .85, t);
+  return c + vec3(2.4, 2.0, .62) * smoothstep(.74, 1., t);
+}`;
+
+/**
+ * Lumière du décor, calculée dans chaque matériau : le lit de braises vu en reflet par le dessous,
+ * et un panneau tendu derrière le sujet, sans lequel le dessus de la viande ne refléterait que la nuit.
+ */
+const LIGHT_GLSL = /* glsl */ `
+varying vec3 vSet;
+varying vec3 vLocal;
+varying vec2 vOcc;
+uniform mat4 uToSet;
+uniform float uTime, uHeat, uGild, uPanel;
+uniform vec4 uBed, uOlive;
+uniform vec3 uImpact;
+${NOISE_GLSL}
+${INCANDESCENCE_GLSL}
+
+const vec3 BOX_Z = normalize(vec3(-.24, .70, -.67));
+const vec3 BOX_X = normalize(cross(vec3(0., 1., 0.), BOX_Z));
+const vec3 BOX_Y = cross(BOX_Z, BOX_X);
+
+vec3 setDirection(vec3 v){ return normalize(mat3(uToSet) * transformDirectionByInverseViewMatrix(v, viewMatrix)); }
+
+vec3 panelLight(vec3 r, float rough){
+  float d = dot(r, BOX_Z);
+  if (d <= 0.) return vec3(0.);
+  vec2 q = vec2(dot(r, BOX_X), dot(r, BOX_Y)) / d;
+  float soft = .10 + rough * .8;
+  vec2 e = 1. - smoothstep(vec2(.95, .42) - soft * .5, vec2(.95, .42) + soft, abs(q));
+  return vec3(1., .82, .58) * e.x * e.y * (.75 - .35 * q.x);
+}
+
+// Le rayon réfléchi atteint-il le lit de braises ? La rugosité élargit le lobe et noie les détails.
+vec3 emberLight(vec3 p, vec3 r, float rough){
+  float open = .08 + rough * .55;
+  float seen = smoothstep(-open, open * 1.3, -r.y);
+  if (seen <= 0.) return vec3(0.);
+  float t = max(p.y - uBed.y, 0.) / max(-r.y, .14);
+  vec2 hit = p.xz + r.xz * min(t, 5.) - uBed.xz;
+  float spread = .30 + min(t, 5.) * rough * .8;
+  float disc = 1. - smoothstep(uBed.w - spread, uBed.w + spread, length(hit));
+  float grain = vnoise(vec3(hit * 2.6, uTime * .14));
+  float spots = mix(.30 + 2.2 * grain * grain, .85, clamp(spread * .8, 0., 1.));
+  return vec3(2.5, .62, .075) * disc * seen * spots * uHeat;
+}
+
+// L’olive masque la pièce autour de son point de contact.
+float oliveShade(vec3 p, vec3 n){
+  vec3 d = uOlive.xyz - p;
+  float l = max(length(d), uOlive.w);
+  return 1. - clamp(dot(n, d / l) * .8 + .25, 0., 1.) * pow(uOlive.w / l, 2.) * .92;
+}`;
+
+export interface LitOptions {
+  /** Deux matériaux de même nom partagent le même programme. */
+  name: string;
+  /** Force du panneau arrière. */
+  panel?: number;
+  /** Laque noire jusqu’à ce que l’or, parti du point d’impact de l’olive, l’atteigne. */
+  gilded?: boolean;
+  uniforms?: Record<string, THREE.IUniform>;
+  vertexPars?: string;
+  /** Peut déplacer `setPos` (repère du décor), avant projection. */
+  vertexMain?: string;
+  pars?: string;
+  surface?: string;
+  relief?: string;
+  emission?: string;
+}
+
+export class EmberLight {
+  readonly uniforms = {
+    uTime: { value: 0 },
+    /** 1 : braise au repos ; au-delà, elle s’embrase. */
+    uHeat: { value: 1 },
+    uToSet: { value: new THREE.Matrix4() },
+    /** Centre x, hauteur, centre z, rayon. */
+    uBed: { value: new THREE.Vector4() },
+    /** Centre et rayon moyen de l’olive. */
+    uOlive: { value: new THREE.Vector4(0, 50, 0, 0.3) },
+    uImpact: { value: new THREE.Vector3() },
+    /** Rayon atteint par la dorure depuis le point d’impact. */
+    uGild: { value: -1 },
+  };
+
+  constructor(bed: THREE.Vector4) {
+    this.uniforms.uBed.value.copy(bed);
+  }
+
+  /** Branche la lumière du décor (et des détails de surface) sur un or existant. */
+  lit(material: THREE.MeshPhysicalMaterial, options: LitOptions): THREE.MeshPhysicalMaterial {
+    const base = material.onBeforeCompile;
+    const { uniforms } = this;
+    const { vertexPars = "", vertexMain = "", pars = "", surface = "", relief = "", emission = "" } = options;
+    material.onBeforeCompile = (shader, renderer) => {
+      base.call(material, shader, renderer);
+      Object.assign(shader.uniforms, uniforms, options.uniforms, { uPanel: { value: options.panel ?? 1 } });
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           attribute vec2 aOcc;
+           uniform mat4 uToSet;
+           varying vec3 vSet;
+           varying vec3 vLocal;
+           varying vec2 vOcc;
+           ${vertexPars}`,
+        )
+        .replace(
+          "#include <project_vertex>",
+          `vec4 setPos = vec4(transformed, 1.);
+           #ifdef USE_INSTANCING
+             setPos = instanceMatrix * setPos;
+           #endif
+           vLocal = position;
+           vOcc = aOcc;
+           ${vertexMain}
+           vec4 mvPosition = modelViewMatrix * setPos;
+           gl_Position = projectionMatrix * mvPosition;
+           vSet = (uToSet * modelMatrix * setPos).xyz;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform mat3 normalMatrix;\n${LIGHT_GLSL}\n${pars}`)
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `#include <metalnessmap_fragment>
+           ${surface}
+           ${options.gilded ? GILD_SURFACE : ""}`,
+        )
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${relief}`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${emission}\n${options.gilded ? GILD_EDGE : ""}`)
+        .replace(
+          "#include <lights_fragment_maps>",
+          `#include <lights_fragment_maps>
+           {
+             vec3 n = setDirection(geometryNormal), v = setDirection(geometryViewDir);
+             float room = vOcc.x * oliveShade(vSet, n);
+             vec3 r = normalize(mix(reflect(-v, n), n, pow4(material.roughness)));
+             radiance = (radiance + panelLight(r, material.roughness) * uPanel) * room;
+             radiance += emberLight(vSet, r, material.roughness) * vOcc.y;
+             #ifdef USE_CLEARCOAT
+               vec3 cn = setDirection(geometryClearcoatNormal);
+               vec3 cr = reflect(-v, cn);
+               clearcoatRadiance = (clearcoatRadiance + panelLight(cr, material.clearcoatRoughness) * uPanel * 2.) * room;
+               clearcoatRadiance += emberLight(vSet, cr, material.clearcoatRoughness) * vOcc.y * 2.;
+             #endif
+           }`,
+        );
+    };
+    material.customProgramCacheKey = () => `braise-${options.name}`;
+    return material;
+  }
+}
+
+/** Même recette que la dorure de l’enseigne, mais l’or part d’un point et gagne de proche en proche. */
+const GILD_SURFACE = /* glsl */ `
+float gilded = 1., gildEdge = 0.;
+if (uGild < 6.) {
+  float g = uGild - distance(vSet, uImpact) + (fbm(vSet * 2.6) - .5) * .55 + (fbm(vSet * 9.) - .5) * .22;
+  gilded = smoothstep(0., .02, g);
+  gildEdge = smoothstep(-.004, .006, g) * (1. - smoothstep(.006, .055, g));
+  diffuseColor.rgb = mix(vec3(.010, .012, .024), diffuseColor.rgb, gilded);
+  metalnessFactor *= gilded;
+  roughnessFactor = mix(.17, roughnessFactor, gilded);
+}`;
+const GILD_EDGE = /* glsl */ `
+totalEmissiveRadiance += ${glsl(0xffffff)} * vec3(1.6, .85, .22) * gildEdge;`;

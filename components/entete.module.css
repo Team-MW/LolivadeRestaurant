@@ -1,0 +1,101 @@
+.entete {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.25rem var(--marge);
+  color: var(--or);
+  pointer-events: none;
+}
+
+.entete a {
+  pointer-events: auto;
+}
+
+/* Les textes s’effacent sous le bandeau au lieu de s’y mêler… */
+.entete::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -2.5rem;
+  z-index: -1;
+  background: linear-gradient(var(--laque) 35%, transparent);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+/* …et sur la feuille d’or, le bandeau devient une bande de laque */
+.entete::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--laque);
+  transform: translateY(-101%);
+  transition: transform 0.45s var(--courbe);
+}
+
+.entete[data-sur="nuit"]::before {
+  opacity: 0.85;
+}
+
+.entete[data-sur="or"]::after {
+  transform: none;
+}
+
+.logo {
+  transition:
+    opacity 0.5s,
+    visibility 0.5s,
+    translate 0.7s var(--courbe);
+}
+
+.logo svg {
+  width: 7.75rem;
+  height: auto;
+}
+
+/* devant l’enseigne, inutile de la répéter */
+.entete[data-sur="enseigne"] .logo {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -0.75rem;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 2.6vw, 2.5rem);
+  margin-left: auto;
+  color: var(--creme);
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.nav a:not(:global(.bouton)) {
+  padding: 0.6rem 0;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.35em;
+  transition: text-decoration-color 0.25s;
+}
+
+.nav a:not(:global(.bouton)):hover {
+  text-decoration-color: currentColor;
+}
+
+@media (max-width: 760px) {
+  .entete {
+    justify-content: center;
+    padding-block: calc(0.7rem + env(safe-area-inset-top)) 0.7rem;
+  }
+
+  .logo svg {
+    width: 6rem;
+  }
+
+  .nav {
+    display: none;
+  }
+}

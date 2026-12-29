@@ -1,0 +1,29 @@
+.barre {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .barre {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.35fr;
+    align-items: center;
+    height: var(--barre);
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+    background: var(--laque);
+    border-top: 1px solid color-mix(in srgb, var(--or) 35%, transparent);
+    color: var(--creme);
+    font-weight: 700;
+    font-size: 1.0625rem;
+    text-align: center;
+  }
+
+  .barre a {
+    display: grid;
+    place-items: center;
+    height: 3rem;
+    padding: 0;
+  }
+}

@@ -1,0 +1,376 @@
+/* La page d’accueil : des panneaux de texte posés devant la scène 3D. */
+
+.page {
+  position: relative;
+  z-index: 1;
+}
+
+/* --- L’enseigne ------------------------------------------------------------------------------------------- */
+
+.accueil {
+  position: relative;
+  height: 150svh;
+}
+
+.devanture {
+  position: relative;
+  height: 100svh;
+}
+
+/* Le logo dessiné : il n’apparaît que si la scène tarde ou ne peut pas s’afficher */
+.enseigne {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - var(--sol, 73.5%));
+  width: var(--mot);
+  translate: -50% 0;
+  color: var(--or);
+  opacity: 0;
+  animation: paraitre 0.8s 5s forwards;
+}
+
+.enseigne svg {
+  width: 100%;
+  height: auto;
+}
+
+:global(html[data-scene="prete"]) .enseigne,
+:global(html[data-scene="fixe"]) .enseigne {
+  animation: none;
+}
+
+@media (scripting: none) {
+  .enseigne {
+    animation: none;
+  }
+}
+
+/* Un fil d’or à l’horizon, le temps que l’enseigne s’allume */
+.fil {
+  position: absolute;
+  top: var(--sol, 73.5%);
+  left: 50%;
+  width: var(--mot);
+  height: 1px;
+  background: var(--or);
+  transform: translateX(-50%) scaleX(0);
+  opacity: 0.7;
+  animation: tirer 2.6s cubic-bezier(0.2, 0.6, 0.2, 1) 0.15s forwards;
+  transition: opacity 0.7s;
+}
+
+:global(html[data-scene="prete"]) .fil,
+:global(html[data-scene="fixe"]) .fil {
+  opacity: 0;
+}
+
+.specialites {
+  position: absolute;
+  top: calc(var(--sol, 73.5%) + var(--mot) * 0.062);
+  left: 50%;
+  width: var(--mot);
+  translate: -50% 0;
+  color: var(--creme);
+  font: 800 calc(var(--mot) / 19.75) / 1 var(--sans);
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Peinte sous l’enseigne, la ligne la suit quand la caméra descend (voir components/scene/experience.tsx) */
+:global(html[data-scene="prete"]) .accueil .specialites {
+  position: fixed;
+  will-change: transform;
+}
+
+.suivre {
+  position: absolute;
+  bottom: calc(var(--barre) + clamp(1.1rem, 4svh, 2.5rem));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  translate: -50% 0;
+  color: var(--or-clair);
+  font: italic 500 clamp(1.3rem, 1.6vw, 1.6rem) / 1 var(--serif);
+  white-space: nowrap;
+  transition:
+    opacity 0.35s,
+    visibility 0.35s;
+}
+
+:global(html[data-parti]) .suivre {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.suivre svg {
+  width: 1.15rem;
+  animation: tomber 2.8s cubic-bezier(0.6, 0, 0.9, 0.4) infinite;
+}
+
+@keyframes paraitre {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tirer {
+  to {
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@keyframes tomber {
+  0% {
+    transform: translateY(-0.5rem) rotate(-14deg);
+    opacity: 0;
+  }
+  18%,
+  45% {
+    transform: none;
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: translateY(1.9rem) rotate(40deg);
+    opacity: 0;
+  }
+}
+
+/* --- Les actes -------------------------------------------------------------------------------------------- */
+
+.acte {
+  position: relative;
+  height: 240svh;
+}
+
+.panneau {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  display: grid;
+  align-items: center;
+  height: 100svh;
+  padding: 0 var(--marge);
+  overflow: clip;
+}
+
+.texte {
+  display: grid;
+  gap: 1.75rem;
+  width: min(38vw, 46rem);
+}
+
+.droite .texte {
+  justify-self: end;
+}
+
+.texte p {
+  max-width: 25em;
+  font: 500 clamp(1.3125rem, 1.75vw, 1.875rem) / 1.42 var(--serif);
+  text-wrap: pretty;
+}
+
+.texte .lien {
+  justify-self: start;
+}
+
+/* --- La définition ---------------------------------------------------------------------------------------- */
+
+.definition {
+  width: min(46vw, 52rem);
+  gap: 1.1rem;
+}
+
+.definition .nature {
+  margin-top: 0.4rem;
+  color: var(--or-clair);
+  font-style: italic;
+}
+
+.definition .maison {
+  max-width: 24em;
+}
+
+/* --- Réserver --------------------------------------------------------------------------------------------- */
+
+.reserver {
+  position: relative;
+  height: 210svh;
+}
+
+.reserver .texte {
+  width: min(44vw, 50rem);
+  gap: 2rem;
+}
+
+/* --- Venir ------------------------------------------------------------------------------------------------ */
+
+.venir {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 130svh;
+  padding: 6rem var(--marge);
+}
+
+.venir .texte {
+  justify-self: end;
+  width: min(44vw, 48rem);
+  gap: 2.5rem;
+  --titre-max: 13rem;
+}
+
+.infos {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 2.5rem clamp(2rem, 4vw, 4.5rem);
+  align-items: start;
+  font: 500 1.375rem / 1.5 var(--serif);
+}
+
+.infos h3 {
+  margin-bottom: 0.4rem;
+  color: var(--or-clair);
+  font: 700 1.0625rem / 1.4 var(--sans);
+}
+
+.coordonnees {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.coordonnees address {
+  font-style: normal;
+}
+
+.coordonnees .texteLien {
+  text-decoration: underline 1px var(--or-sombre);
+  text-underline-offset: 0.25em;
+}
+
+/* --- La signature : l’enseigne entière ---------------------------------------------------------------------- */
+
+.fin {
+  position: relative;
+  height: 100svh;
+}
+
+.fin .specialites {
+  top: calc(var(--sol-fin, 69%) + var(--mot) * 0.062);
+}
+
+.fin .enseigne {
+  bottom: calc(100% - var(--sol-fin, 69%));
+}
+
+.pied {
+  position: absolute;
+  inset: auto var(--marge) calc(var(--barre) + 1.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 2.25rem;
+  color: var(--creme);
+}
+
+.pied a {
+  padding: 0.5rem 0;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color 0.25s;
+}
+
+.pied a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --- Téléphone et formats en hauteur : le sujet en haut, le texte en bas ------------------------------------- */
+
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  .panneau {
+    align-items: end;
+    padding-bottom: calc(var(--barre) + clamp(1.25rem, 4svh, 3rem));
+  }
+
+  .panneau::before {
+    content: "";
+    position: absolute;
+    inset: 52% 0 0;
+    z-index: -1;
+    background: linear-gradient(transparent, rgb(6 8 20 / 0.82) 42%);
+  }
+
+  .texte,
+  .definition,
+  .reserver .texte,
+  .venir .texte {
+    width: 100%;
+  }
+
+  .texte {
+    gap: clamp(0.7rem, 2svh, 1.5rem);
+  }
+
+  .texte p {
+    max-width: 34em;
+    font-size: clamp(1.1875rem, 4.9vw, 1.75rem);
+    line-height: 1.36;
+  }
+
+  .reserver .texte {
+    gap: clamp(1rem, 2.4svh, 1.75rem);
+    --titre-max: 5.5rem;
+  }
+
+  .reserver .panneau::before {
+    inset-block-start: 40%;
+  }
+
+  .venir {
+    align-items: start;
+    padding-block: 46svh calc(var(--barre) + 3rem);
+  }
+
+  .venir::before {
+    content: "";
+    position: absolute;
+    inset: 34svh 0 0;
+    background: linear-gradient(transparent, rgb(6 8 20 / 0.88) 24svh);
+  }
+
+  .venir .texte {
+    position: relative;
+    gap: 1.75rem;
+    --titre-max: 6rem;
+  }
+
+  .infos {
+    font-size: 1.25rem;
+  }
+
+  .specialites,
+  .fin .specialites {
+    letter-spacing: 0.02em;
+  }
+}
+
+@media (max-width: 560px) {
+  .infos {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Téléphone couché : peu de hauteur */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .texte {
+    gap: 0.75rem;
+  }
+
+  .texte p {
+    font-size: 1.125rem;
+  }
+}

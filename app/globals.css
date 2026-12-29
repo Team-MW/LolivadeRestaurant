@@ -1,0 +1,183 @@
+/* L’Olivade : l’or de l’enseigne sur la laque de la nuit. */
+
+:root {
+  --laque: #060814;
+  --laque-2: #0b1022;
+  --laque-3: #1a2340;
+  --or: #cda95f;
+  --or-clair: #f1dd9a;
+  --or-sombre: #8f6f35;
+  --creme: #e6e4cf;
+  --encre: #090b16;
+
+  --serif: var(--font-garamond), "EB Garamond", Garamond, "Times New Roman", serif;
+  --sans: var(--font-alegreya), "Alegreya Sans", "Helvetica Neue", Arial, sans-serif;
+
+  --marge: clamp(1.25rem, 5vw, 6rem);
+  --barre: 0rem;
+  /* Largeur du mot « L’Olivade » à l’écran ; la scène 3D l’ajuste au pixel près. */
+  --mot: min(85.5vw, 166lvh);
+  --courbe: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  :root {
+    --mot: 91.7vw;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --barre: calc(4rem + env(safe-area-inset-bottom));
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--laque);
+  color: var(--creme);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scrollbar-color: var(--or-sombre) var(--laque);
+}
+
+html.lenis {
+  height: auto;
+}
+
+body {
+  min-height: 100svh;
+  font: 500 1.0625rem/1.5 var(--sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--or-clair);
+  outline-offset: 4px;
+}
+
+::selection {
+  background: var(--or);
+  color: var(--encre);
+}
+
+/* Lu par les lecteurs d’écran seulement */
+.hors-champ {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Lien ou bouton couvert de feuille d’or */
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.5rem 1.5rem 0.6rem;
+  border: 0;
+  border-radius: 2px;
+  background:
+    linear-gradient(rgb(216 185 118 / 0.45) 0 0),
+    var(--or) image-set(url("/textures/feuille.avif") type("image/avif"), url("/textures/feuille.webp") type("image/webp")) 12% 34% / 26rem;
+  color: var(--encre);
+  font: 800 1.0625rem/1.2 var(--sans);
+  text-align: center;
+  cursor: pointer;
+  transition: background-position 0.9s var(--courbe);
+}
+
+.bouton:hover {
+  background-position:
+    0 0,
+    58% 78%;
+}
+
+.bouton:active {
+  translate: 0 1px;
+}
+
+.lien {
+  display: inline-block;
+  padding: 0.4rem 0;
+  color: var(--or-clair);
+  font: 700 1.125rem/1.3 var(--sans);
+  text-decoration: underline;
+  text-decoration-color: var(--or-sombre);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+  transition: text-decoration-color 0.25s;
+}
+
+.lien:hover {
+  text-decoration-color: var(--or-clair);
+}
+
+/* Information que le restaurant doit encore fournir : visible, sans rien inventer */
+.a-completer {
+  padding: 0 0.1em;
+  border-bottom: 1px dashed currentColor;
+  font-family: var(--serif);
+  font-style: italic;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Lien d’évitement, visible au clavier */
+.evitement {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 40;
+  padding: 0.75rem 1.25rem;
+  background: var(--or-clair);
+  color: var(--encre);
+  font-weight: 700;
+  translate: 0 -200%;
+}
+
+.evitement:focus-visible {
+  translate: none;
+}

@@ -1,0 +1,16 @@
+.horaires div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.12rem 0;
+}
+
+.horaires dd {
+  text-align: right;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.horaires [data-jour] {
+  color: var(--or-clair);
+  font-weight: 700;
+}

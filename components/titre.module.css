@@ -1,0 +1,59 @@
+.titre {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-variant-caps: small-caps;
+  line-height: 0.8;
+}
+
+.fond,
+.feuille {
+  display: block;
+  /* le masque ne doit pas rogner les accents ni les empattements */
+  margin: -0.12em -0.04em -0.16em;
+  padding: 0.12em 0.04em 0.16em;
+  font-size: min(100cqw / var(--em), var(--titre-max, 100rem));
+  white-space: nowrap;
+}
+
+.fond {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+.feuille {
+  position: relative;
+  -webkit-mask: url("/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
+  mask: url("/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
+}
+
+.or .fond {
+  color: var(--laque-3);
+}
+
+.or .feuille {
+  color: var(--or);
+}
+
+.encre .fond {
+  color: rgb(96 66 18 / 0.28);
+}
+
+.encre .feuille {
+  color: var(--encre);
+}
+
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .feuille {
+    transition:
+      -webkit-mask-position 1.7s cubic-bezier(0.35, 0.05, 0.2, 1) 0.1s,
+      mask-position 1.7s cubic-bezier(0.35, 0.05, 0.2, 1) 0.1s;
+  }
+
+  .titre:not([data-dore="oui"]) .feuille {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+}

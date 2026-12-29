@@ -1,0 +1,71 @@
+.reservation {
+  display: grid;
+  gap: clamp(1.25rem, 2.6svh, 2.25rem);
+}
+
+.reservation .phrase {
+  max-width: 17em;
+  font: 500 clamp(1.75rem, 2.9vw, 3.125rem) / 1.36 var(--serif);
+  text-wrap: balance;
+}
+
+.mot {
+  white-space: nowrap;
+}
+
+.choix {
+  position: relative;
+  display: inline-block;
+  color: var(--or-clair);
+  border-bottom: 2px solid var(--or);
+  line-height: 1.12;
+  white-space: nowrap;
+  transition: border-color 0.2s;
+}
+
+.choix:hover {
+  border-color: var(--or-clair);
+}
+
+.choix:focus-within {
+  outline: 2px solid var(--or-clair);
+  outline-offset: 4px;
+}
+
+/* la vraie liste, invisible, posée sur le mot : le téléphone ouvre son sélecteur habituel */
+.choix select {
+  position: absolute;
+  inset: -0.35rem 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 1rem;
+  color: var(--creme);
+  background: var(--laque-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.75rem;
+  font-size: 1.25rem;
+}
+
+.reservation .confirmation {
+  font: italic 500 1.1875rem / 1.4 var(--serif);
+}
+
+/* un ordinateur n’envoie pas de SMS */
+@media (hover: hover) and (pointer: fine) {
+  .sms {
+    display: none;
+  }
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  .reservation .phrase {
+    font-size: clamp(1.625rem, 7vw, 2.75rem);
+    line-height: 1.34;
+  }
+}
