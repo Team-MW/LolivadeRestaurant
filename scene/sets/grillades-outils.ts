@@ -20,17 +20,18 @@ function lattice(x: number, y: number, z: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1;
 }
 
+const mixX = (i: number, j: number, k: number, u: number) => {
+  const a = lattice(i, j, k);
+  return a + (lattice(i + 1, j, k) - a) * u;
+};
+
 /** Bruit de valeur lissé, de −1 à 1. */
 export function noise(x: number, y: number, z = 0) {
   const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
   const fx = x - i, fy = y - j, fz = z - k;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
-  const edge = (dy: number, dz: number) => {
-    const a = lattice(i, j + dy, k + dz);
-    return a + (lattice(i + 1, j + dy, k + dz) - a) * u;
-  };
-  const near = edge(0, 0) * (1 - v) + edge(1, 0) * v;
-  const far = edge(0, 1) * (1 - v) + edge(1, 1) * v;
+  const near = mixX(i, j, k, u) * (1 - v) + mixX(i, j + 1, k, u) * v;
+  const far = mixX(i, j, k + 1, u) * (1 - v) + mixX(i, j + 1, k + 1, u) * v;
   return near + (far - near) * w;
 }
 
@@ -51,6 +52,10 @@ export function smooth(from: number, to: number, x: number) {
 
 /** Bosse : 0 → 1 → 0, montée entre a et b, retombée entre b et c. */
 export const bump = (a: number, b: number, c: number, x: number) => smooth(a, b, x) * (1 - smooth(b, c, x));
+
+/** Bosse centrée sur l’angle `at`, de largeur `width`, insensible au passage par zéro. */
+export const ridge = (angle: number, at: number, width: number) =>
+  Math.exp(-((Math.atan2(Math.sin(angle - at), Math.cos(angle - at)) / width) ** 2));
 
 /** Grille de triangles entre deux anneaux successifs de (segments + 1) sommets. */
 export function stitch(rings: number, segments: number, index: number[], offset = 0) {

@@ -85,6 +85,11 @@ export class Flakes {
     }
   }
 
+  clear() {
+    this.items.forEach((f) => (f.mode = "off"));
+    this.cursor = 0;
+  }
+
   update(now: number) {
     let active = 0;
     this.items.forEach((f, i) => {

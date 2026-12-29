@@ -184,8 +184,8 @@ export class SignSet {
       this.disposables.push(geometry);
     });
 
-    // --- olive, suspendue à son pédoncule
-    const { group } = createOlive(gilded, dark);
+    // --- olive, suspendue à son pédoncule ; elle est déjà en or quand la dorure commence
+    const { group } = createOlive(gold.make({ roughness: 0.3, relief: 0.5, repeat: 0.34 }), dark);
     this.olive = group;
     this.oliveSocket.position.set(OLIVE_POSITION.x - 0.13, OLIVE_POSITION.y + 0.32, 0.1);
     group.position.set(0.13, -0.32, 0);
@@ -255,6 +255,18 @@ export class SignSet {
 
   nudge(force: number) {
     this.swing.speed += force;
+  }
+
+  /** Inclinaison de la branche par rapport au logo, en radians. */
+  get tilt() {
+    return this.branch.rotation.z;
+  }
+
+  /** Remet tout au calme. */
+  rest() {
+    this.swing.angle = this.swing.speed = 0;
+    this.drop(0, 0, -10, 0);
+    this.guests.set(1, true);
   }
 
   update(frame: Frame) {

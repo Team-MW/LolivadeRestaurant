@@ -17,16 +17,16 @@
   height: 100svh;
 }
 
-/* Le logo dessiné : il n’apparaît que si la scène tarde ou ne peut pas s’afficher */
+/* Le logo dessiné : il n’apparaît que si la scène ne peut pas s’afficher */
 .enseigne {
   position: absolute;
   left: 50%;
-  bottom: calc(100% - var(--sol, 73.5%));
+  bottom: calc(100% - var(--sol));
   width: var(--mot);
   translate: -50% 0;
   color: var(--or);
   opacity: 0;
-  animation: paraitre 0.8s 5s forwards;
+  animation: paraitre 0.8s 12s forwards;
 }
 
 .enseigne svg {
@@ -45,28 +45,9 @@
   }
 }
 
-/* Un fil d’or à l’horizon, le temps que l’enseigne s’allume */
-.fil {
-  position: absolute;
-  top: var(--sol, 73.5%);
-  left: 50%;
-  width: var(--mot);
-  height: 1px;
-  background: var(--or);
-  transform: translateX(-50%) scaleX(0);
-  opacity: 0.7;
-  animation: tirer 2.6s cubic-bezier(0.2, 0.6, 0.2, 1) 0.15s forwards;
-  transition: opacity 0.7s;
-}
-
-:global(html[data-scene="prete"]) .fil,
-:global(html[data-scene="fixe"]) .fil {
-  opacity: 0;
-}
-
 .specialites {
   position: absolute;
-  top: calc(var(--sol, 73.5%) + var(--mot) * 0.062);
+  top: calc(var(--sol) + var(--mot) * 0.062);
   left: 50%;
   width: var(--mot);
   translate: -50% 0;
@@ -96,14 +77,14 @@
   color: var(--or-clair);
   font: italic 500 clamp(1.3rem, 1.6vw, 1.6rem) / 1 var(--serif);
   white-space: nowrap;
-  transition:
-    opacity 0.35s,
-    visibility 0.35s;
 }
 
 :global(html[data-parti]) .suivre {
   opacity: 0;
   visibility: hidden;
+  transition:
+    opacity 0.35s,
+    visibility 0.35s;
 }
 
 .suivre svg {
@@ -114,12 +95,6 @@
 @keyframes paraitre {
   to {
     opacity: 1;
-  }
-}
-
-@keyframes tirer {
-  to {
-    transform: translateX(-50%) scaleX(1);
   }
 }
 
@@ -223,8 +198,8 @@
   width: min(48vw, 50rem);
   min-height: 100svh;
   padding-block: 7rem 3rem;
-  gap: 2.5rem;
-  --titre-max: 11rem;
+  gap: clamp(1.5rem, 4.4svh, 2.5rem);
+  --titre-max: clamp(5rem, 17svh, 11rem);
 }
 
 .infos {
@@ -366,11 +341,32 @@
 
 /* Téléphone couché : peu de hauteur */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
-  .texte {
+  .suivre {
+    bottom: 0;
+    font-size: 1.125rem;
+  }
+
+  .panneau {
+    padding-top: 4.5rem;
+  }
+
+  .texte,
+  .reserver .texte {
     gap: 0.75rem;
+    --titre-max: 3.75rem;
   }
 
   .texte p {
     font-size: 1.125rem;
+  }
+
+  .venir .texte {
+    width: 52vw;
+    padding-top: 6rem;
+    --titre-max: 3.75rem;
+  }
+
+  .infos {
+    font-size: 1.0625rem;
   }
 }

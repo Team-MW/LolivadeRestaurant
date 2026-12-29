@@ -3,7 +3,7 @@ import * as THREE from "three";
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 
 /** Repère de la fourchette : axe long sur y, dents vers le bas, face vers +z. */
-export const FOURCHETTE = { pointe: -2.36, racine: 0.98, col: 2.42, bout: 7.1 };
+export const FOURCHETTE = { pointe: -2.56, racine: 0.98, col: 2.42, bout: 7.1 };
 
 const ENTRAXE = 0.33;
 const BISEAU = 0.085;
@@ -38,7 +38,7 @@ function epaisseur(y: number) {
 
 const PROFIL = new THREE.CatmullRomCurve3(
   [
-    [-2.36, 0.3], [-1.5, 0.1], [-0.4, -0.06], [0.6, -0.15], [1.5, -0.27], [2.42, -0.34], [3.6, -0.24], [5.2, 0.04], [7.1, 0.34],
+    [-2.56, 0.32], [-1.6, 0.1], [-0.4, -0.06], [0.6, -0.15], [1.5, -0.27], [2.42, -0.34], [3.6, -0.24], [5.2, 0.04], [7.1, 0.34],
   ].map(([y, z]) => new THREE.Vector3(0, y, z)),
 );
 

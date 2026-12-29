@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { NOISE_GLSL } from "../glsl";
-import { glsl } from "./grillades-outils";
 
 /** Couleur de la braise selon sa chaleur, de la croûte éteinte au cœur jaune (linéaire, HDR). */
 export const INCANDESCENCE_GLSL = /* glsl */ `
@@ -13,14 +12,16 @@ vec3 incandescence(float t){
 
 /**
  * Lumière du décor, calculée dans chaque matériau : le lit de braises vu en reflet par le dessous,
- * et un panneau tendu derrière le sujet, sans lequel le dessus de la viande ne refléterait que la nuit.
+ * un panneau tendu derrière le sujet, sans lequel le dessus de la viande ne refléterait que la nuit,
+ * et un tube qui souligne les barreaux.
  */
 const LIGHT_GLSL = /* glsl */ `
 varying vec3 vSet;
 varying vec3 vLocal;
 varying vec2 vOcc;
 uniform mat4 uToSet;
-uniform float uTime, uHeat, uGild, uPanel;
+uniform float uTime, uHeat, uGild;
+uniform vec3 uRoom; // panneau, pièce, bleu conservé
 uniform vec4 uBed, uOlive;
 uniform vec3 uImpact;
 ${NOISE_GLSL}
@@ -29,16 +30,39 @@ ${INCANDESCENCE_GLSL}
 const vec3 BOX_Z = normalize(vec3(-.24, .70, -.67));
 const vec3 BOX_X = normalize(cross(vec3(0., 1., 0.), BOX_Z));
 const vec3 BOX_Y = cross(BOX_Z, BOX_X);
+// un tube tendu au-dessus du gril, parallèle aux barreaux : il trace leur filet de lumière
+const vec3 TUBE = vec3(-.5299, 0., .8480);
+
+// sur un bord lissé, la normale interpolée passe derrière l’objet et y accroche des reflets : on la ramène vers l’œil
+vec3 facing(vec3 n){ vec3 eye = normalize(vViewPosition); return normalize(n + eye * max(.04 - dot(n, eye), 0.)); }
 
 vec3 setDirection(vec3 v){ return normalize(mat3(uToSet) * transformDirectionByInverseViewMatrix(v, viewMatrix)); }
 
 vec3 panelLight(vec3 r, float rough){
   float d = dot(r, BOX_Z);
   if (d <= 0.) return vec3(0.);
+  // un cœur vif dans une lueur large : un panneau à bord franc tacherait la croûte comme un camouflage
   vec2 q = vec2(dot(r, BOX_X), dot(r, BOX_Y)) / d;
-  float soft = .10 + rough * .8;
-  vec2 e = 1. - smoothstep(vec2(.95, .42) - soft * .5, vec2(.95, .42) + soft, abs(q));
-  return vec3(1., .82, .58) * e.x * e.y * (.75 - .35 * q.x);
+  vec2 e = q / (vec2(.85, .34) + rough * .45);
+  float glow = exp(-dot(e, e));
+  // un éclat ponctuel, qui fait perler la croûte
+  vec2 s = q - vec2(-.22, .10);
+  float glint = exp(-dot(s, s) / (.002 + rough * rough * .25)) * 2.4;
+  return vec3(1., .82, .58) * (glow * (.55 + .75 * pow(glow, 5.)) * (1. - .35 * clamp(q.x, -1., 1.)) + glint);
+}
+
+vec3 tubeLight(vec3 r, float rough){
+  float along = dot(r, TUBE);
+  vec3 across = r - TUBE * along;
+  float reach = length(across);
+  float line = exp((across.y / max(reach, .001) - 1.) / (.003 + rough * rough * .4));
+  // le filet se fond avant le bout du tube : sinon, il s’arrêterait net sur le cercle
+  return vec3(1., .85, .62) * 2.6 * line * (1. - smoothstep(-.2, .5, along)) * smoothstep(.12, .62, reach);
+}
+
+// La pièce bleue, plus ou moins réchauffée.
+vec3 nightLight(vec3 c){
+  return mix(dot(c, vec3(.2126, .7152, .0722)) * vec3(1.22, .92, .54), c * vec3(1., .90, .70), uRoom.z) * uRoom.y;
 }
 
 // Réflecteur bas, côté visiteur : les faces qui nous regardent restent dorées au lieu de refléter le vide.
@@ -67,11 +91,28 @@ float oliveShade(vec3 p, vec3 n){
   return 1. - clamp(dot(n, d / l) * .8 + .25, 0., 1.) * pow(uOlive.w / l, 2.) * .92;
 }`;
 
+/** Même recette que la dorure de l’enseigne, mais l’or part d’un point et gagne de proche en proche. */
+const GILD_SURFACE = /* glsl */ `
+float gilded = 1., gildEdge = 0.;
+if (uGild < 6.) {
+  float g = uGild - distance(vSet, uImpact) + (fbm(vSet * 2.6) - .5) * .55 + (fbm(vSet * 9.) - .5) * .22;
+  gilded = smoothstep(0., .02, g);
+  gildEdge = smoothstep(-.004, .006, g) * (1. - smoothstep(.006, .055, g));
+  diffuseColor.rgb = mix(vec3(.010, .012, .024), diffuseColor.rgb, gilded);
+  metalnessFactor *= gilded;
+  roughnessFactor = mix(.17, roughnessFactor, gilded);
+}`;
+const GILD_EDGE = "totalEmissiveRadiance += vec3(1.6, .85, .22) * gildEdge;";
+
 export interface LitOptions {
   /** Deux matériaux de même nom partagent le même programme. */
   name: string;
   /** Force du panneau arrière. */
   panel?: number;
+  /** Part de la pièce dans les reflets. */
+  room?: number;
+  /** Ce qu’il reste du bleu de la nuit : 0 pour la viande, qu’il ferait virer. */
+  cold?: number;
   /** Laque noire jusqu’à ce que l’or, parti du point d’impact de l’olive, l’atteigne. */
   gilded?: boolean;
   uniforms?: Record<string, THREE.IUniform>;
@@ -108,10 +149,11 @@ export class EmberLight {
   lit(material: THREE.MeshPhysicalMaterial, options: LitOptions): THREE.MeshPhysicalMaterial {
     const base = material.onBeforeCompile;
     const { uniforms } = this;
+    const { panel = 1, room = 1, cold = 0.35 } = options;
     const { vertexPars = "", vertexMain = "", pars = "", surface = "", relief = "", emission = "", coat = "" } = options;
     material.onBeforeCompile = (shader, renderer) => {
       base.call(material, shader, renderer);
-      Object.assign(shader.uniforms, uniforms, options.uniforms, { uPanel: { value: options.panel ?? 1 } });
+      Object.assign(shader.uniforms, uniforms, options.uniforms, { uRoom: { value: new THREE.Vector3(panel, room, cold) } });
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
@@ -141,28 +183,44 @@ export class EmberLight {
         .replace(
           "#include <metalnessmap_fragment>",
           `#include <metalnessmap_fragment>
+           float hollow = 1.; // part de la pièce qui atteint un creux de la surface
            ${surface}
            ${options.gilded ? GILD_SURFACE : ""}`,
         )
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${relief}`)
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+           ${relief}
+           normal = facing(normal);
+           nonPerturbedNormal = facing(nonPerturbedNormal);`,
+        )
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${emission}\n${options.gilded ? GILD_EDGE : ""}`)
-        .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${coat}`)
+        .replace(
+          "#include <lights_physical_fragment>",
+          `#include <lights_physical_fragment>
+           // three élargit la rugosité selon la courbure : de face, cela calme les filets de lumière ;
+           // sur les silhouettes, cela sèmerait des points clairs
+           material.roughness = min(material.roughness, roughnessFactor + .3 * saturate(dot(normal, normalize(vViewPosition))));
+           ${coat}`,
+        )
         .replace(
           "#include <lights_fragment_maps>",
           `#include <lights_fragment_maps>
            {
              vec3 n = setDirection(geometryNormal), v = setDirection(geometryViewDir);
-             float room = vOcc.x * oliveShade(vSet, n);
-             vec3 r = normalize(mix(reflect(-v, n), n, pow4(material.roughness)));
-             // la nuit bleue de la pièce, réchauffée : un bleu franc ferait virer la viande
-             radiance *= vec3(1., .90, .70);
-             radiance = (radiance + (panelLight(r, material.roughness) + fillLight(r, material.roughness)) * uPanel) * room;
-             radiance += emberLight(vSet, r, material.roughness) * vOcc.y;
+             float room = vOcc.x * hollow * oliveShade(vSet, n);
+             float rough = material.roughness;
+             vec3 r = normalize(mix(reflect(-v, n), n, pow4(rough)));
+             // encore en laque, la viande est noire et ne vit que du feu qu’elle reflète
+             float gold = ${options.gilded ? "gilded" : "1."}, lacquer = 6. - 5. * gold;
+             room *= mix(.42, 1., gold);
+             radiance = (nightLight(radiance) + (panelLight(r, rough) + tubeLight(r, rough) + fillLight(r, rough)) * uRoom.x) * room;
+             radiance += emberLight(vSet, r, rough) * vOcc.y * lacquer;
              #ifdef USE_CLEARCOAT
                vec3 cn = setDirection(geometryClearcoatNormal);
                vec3 cr = reflect(-v, cn);
-               clearcoatRadiance = (clearcoatRadiance * vec3(1., .90, .70) + panelLight(cr, material.clearcoatRoughness) * uPanel * 2.) * room;
-               clearcoatRadiance += emberLight(vSet, cr, material.clearcoatRoughness) * vOcc.y * 2.;
+               clearcoatRadiance = (nightLight(clearcoatRadiance) + panelLight(cr, clearcoatRoughness) * uRoom.x) * room * .6;
+               clearcoatRadiance += emberLight(vSet, cr, clearcoatRoughness) * vOcc.y * 2. * lacquer;
              #endif
            }`,
         );
@@ -171,17 +229,3 @@ export class EmberLight {
     return material;
   }
 }
-
-/** Même recette que la dorure de l’enseigne, mais l’or part d’un point et gagne de proche en proche. */
-const GILD_SURFACE = /* glsl */ `
-float gilded = 1., gildEdge = 0.;
-if (uGild < 6.) {
-  float g = uGild - distance(vSet, uImpact) + (fbm(vSet * 2.6) - .5) * .55 + (fbm(vSet * 9.) - .5) * .22;
-  gilded = smoothstep(0., .02, g);
-  gildEdge = smoothstep(-.004, .006, g) * (1. - smoothstep(.006, .055, g));
-  diffuseColor.rgb = mix(vec3(.010, .012, .024), diffuseColor.rgb, gilded);
-  metalnessFactor *= gilded;
-  roughnessFactor = mix(.17, roughnessFactor, gilded);
-}`;
-const GILD_EDGE = /* glsl */ `
-totalEmissiveRadiance += ${glsl(0xffffff)} * vec3(1.6, .85, .22) * gildEdge;`;

@@ -9,7 +9,7 @@ import { Carte } from "@/components/carte/carte";
 import { DonneesStructurees } from "@/components/donnees-structurees";
 import { Dorure } from "@/components/dorure";
 import { Entete } from "@/components/entete";
-import { Experience } from "@/components/scene/experience";
+import { Scene } from "@/components/scene/scene";
 
 export default function Accueil() {
   return (
@@ -18,7 +18,7 @@ export default function Accueil() {
         Aller à la carte
       </a>
       <Entete accueil />
-      <Experience />
+      <Scene />
       <main className={styles.page}>
         <Enseigne />
         <Definition />

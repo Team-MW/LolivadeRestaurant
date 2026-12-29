@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GoldFactory } from "../gold";
-import { NID, type Rubans } from "./pates-rubans";
+import { BAS, NID } from "./pates-nid";
+import type { Rubans } from "./pates-rubans";
 
 export interface EtatRubans {
   /** Rotation de la fourchette, en radians : c’est elle qui enroule tout. */
@@ -14,22 +15,33 @@ export interface EtatRubans {
   uVersNid: { value: THREE.Matrix3 };
 }
 
+const RELIEF = /* glsl */ `
+uniform sampler2D uRelief;
+// Distance de ce qui affleure, floutée serré puis large, dans la direction d’un point relatif au centre du nid
+vec2 lireRelief(vec3 q, float d){
+  return texture2D(uRelief, vec2(atan(q.x, q.z) / 6.2831853, asin(q.y / d) / 3.14159265 + .5)).rg;
+}
+`;
+
 const SOMMETS = /* glsl */ `
 uniform highp sampler2D uNid, uLibre;
 uniform float uTheta, uTemps, uRelache, uForme;
-attribute vec4 iRuban; // ligne, demi-largeur, longueur, graine
-attribute vec4 iPose;  // angle du contact, début, tours, part enroulée
-attribute vec3 iTeinte;
+attribute vec4 iRuban;  // ligne, demi-largeur, longueur, graine
+attribute vec4 iPose;   // angle du contact, début, tours, part enroulée
+attribute vec4 iTeinte; // couleur, satin
+attribute vec2 iBrin;   // place dans la mèche, puis 1 s’il tient l’olive
 varying vec2 vCoupe;
-varying vec3 vFace, vBord, vTeinte;
-varying vec4 vNid; // position dans le repère de la fourchette, puis tenue du nid
+varying vec3 vFace, vBord;
+varying vec4 vTeinte;
+varying vec4 vNid; // position dans le repère de la fourchette, puis appartenance au nid
+varying float vFond;
 
 vec3 enCartesien(float phi, vec3 c){
   float s = sin(phi), k = cos(phi);
   return vec3(c.x * s + c.y * k, c.z, c.x * k - c.y * s);
 }
-vec4 lireNid(int i, int couche){
-  return texelFetch(uNid, ivec2(clamp(i, 0, ANNEAUX - 1), int(iRuban.x) * 2 + couche), 0);
+vec3 lireNid(int i, int couche){
+  return texelFetch(uNid, ivec2(clamp(i, 0, ANNEAUX - 1), int(iRuban.x) * 2 + couche), 0).xyz;
 }
 vec3 lireLibre(float u, int couche){
   float x = clamp(u / PAS_LIBRE, 0., float(CASES - 2));
@@ -38,23 +50,49 @@ vec3 lireLibre(float u, int couche){
   return mix(texelFetch(uLibre, ivec2(i, ligne), 0).xyz, texelFetch(uLibre, ivec2(i + 1, ligne), 0).xyz, x - float(i));
 }
 
-// Un anneau du nid, qui respire, puis se déroule et glisse vers le bas
-vec4 surNid(int i, float phi0){
-  vec4 q = lireNid(i, 0);
-  float s = float(i) / float(ANNEAUX - 1);
-  float r = q.x * (1. + .008 * sin(uTemps * .8 + q.z * 1.4));
-  float phi = q.y, y = q.z;
-  if (uRelache > 0.) {
-    float retard = fract(iRuban.x * .618), large = fract(iRuban.x * .755);
-    float k = clamp(uRelache * 1.8 - retard * .4 - (1. - s) * .4, 0., 1.);
-    k = k * k * (3. - 2. * k);
-    float a = k * 1.5708, c = cos(a), d = sin(a);
-    phi = phi0 + (phi - phi0) * c + d * .5 * sin(s * 7. + iRuban.w);
-    r = mix(r, .3 + .55 * large + .1 * sin(s * 11. + iRuban.w), d) + .16 * sin(2. * a) * r;
-    y = y * c + (.1 - s * iRuban.z) * d - (1.2 + 4.6 * retard) * k * k * uRelache;
+float glisse; // de 0 à 1 : le brin se desserre et quitte les dents
+
+// Un anneau à sa place dans le nid, qui respire ; les bouts qui pendent se balancent
+vec4 anneau(float x){
+  x = clamp(x, 0., float(ANNEAUX - 1));
+  int i = min(int(x), ANNEAUX - 2);
+  float s = x / float(ANNEAUX - 1);
+  vec3 q = mix(lireNid(i, 0), lireNid(i + 1, 0), x - float(i));
+  float r = q.x * (1. + .008 * sin(uTemps * .8 + q.z * 1.4) + .3 * glisse * s);
+  q.z -= glisse * glisse * (8. + 5. * s);
+  float bout = max(0., s - iPose.w) * iRuban.z;
+  vec2 vent = bout * bout * .018 * vec2(sin(uTemps * .9 + iRuban.x * .5 - bout), cos(uTemps * .7 + iRuban.x * .4 - bout));
+  float phi = q.y + uTheta;
+  return vec4(r * sin(phi) + vent.x, q.z, r * cos(phi) + vent.y, phi);
+}
+vec3 face(float x, float phi){
+  int i = min(int(x), ANNEAUX - 2);
+  return enCartesien(phi, mix(lireNid(i, 1), lireNid(i + 1, 1), x - float(i)));
+}
+vec3 tangente(float x){ return normalize(anneau(x + 1.).xyz - anneau(x - 1.).xyz); }
+vec3 tourner(vec3 v, vec3 axe, float a){ return v * cos(a) + cross(axe, v) * sin(a) + axe * dot(axe, v) * (1. - cos(a)); }
+// Un ruban qui pend pivote sur lui-même : il nous montre sa face plutôt que sa tranche
+vec3 versNous(vec3 n, float u, float phi){ return mix(n, vec3(0., 0., cos(phi) < 0. ? -1. : 1.), .75 * smoothstep(.15, 1.1, u)); }
+
+// Rayon du nid au plus large entre deux hauteurs : ce qui pend tombe d’aplomb depuis là
+float ventre(float lon, float haut, float bas){
+  float r = 0.;
+  for (int i = 0; i < 6; i++) {
+    float lat = mix(haut, bas, float(i) / 5.);
+    r = max(r, texture2D(uRelief, vec2(lon / 6.2831853, lat / 3.14159265 + .5)).x * cos(lat));
   }
-  phi += uTheta;
-  return vec4(r * sin(phi), y, r * cos(phi), phi);
+  return r;
+}
+
+// Un brin sans tension : il quitte son point d’attache par la tangente et retombe en s’évasant, comme une jupe
+void pendre(vec3 p, vec3 t, vec3 n, float phi, float u, out vec3 P, out vec3 T, out vec3 N){
+  float rayon = .28 + .2 * iBrin.x, e = exp(-u / rayon);
+  vec3 dehors = normalize(n - BAS * dot(n, BAS));
+  vec3 chute = BAS + dehors * .22;
+  vec2 onde = .1 * smoothstep(.3, 3., u) * vec2(sin(u * 1.7 + iRuban.w - uTemps * .5), sin(u * 2.3 + iRuban.w * 1.7 - uTemps * .4));
+  P = p + t * (rayon * (1. - e) + onde.x) + chute * (u - rayon * (1. - e)) + dehors * onde.y;
+  T = normalize(t * (e + onde.x * .6) + chute * (1. - e) + dehors * .23 * smoothstep(.3, 3., u) * cos(u * 2.3 + iRuban.w * 1.7 - uTemps * .4));
+  N = tourner(versNous(n, u, phi), BAS, smoothstep(0., 1.6, u) * .8 * sin(u * .9 + iRuban.w - uTemps * .3));
 }
 `;
 
@@ -62,78 +100,97 @@ const ASSEMBLAGE = /* glsl */ `
 vec3 rP, rT, rN;
 float hl = iRuban.y;
 {
-  int i = int(position.x);
-  float s = position.x / float(ANNEAUX - 1);
-  float phi0 = lireNid(0, 0).y;
-  float enroule = iPose.w * (uTheta - iPose.y) / iPose.z;
-  float w = min(enroule, iPose.w);
-  vec4 ici = surNid(i, phi0);
-  vec3 pN = ici.xyz;
-  vec3 tN = normalize(surNid(i + 1, phi0).xyz - surNid(i - 1, phi0).xyz);
-  vec3 nN = enCartesien(ici.w, lireNid(i, 1).xyz);
-  rP = pN; rT = tN; rN = nN;
+  const float DERNIER = float(ANNEAUX - 1);
+  float s = position.x / DERNIER;
+  // enfin tout glisse des dents, un brin après l’autre
+  glisse = clamp((uRelache - .5 - .3 * fract(iRuban.x * .618)) / .3, 0., 1.);
+  vec4 a = anneau(position.x);
+  rP = a.xyz;
+  rT = tangente(position.x);
+  rN = face(position.x, a.w);
   vNid.w = 1.;
+
+  // la part enroulée suit la fourchette ; à rebours, le même mouvement déroule tout, et libère d’abord l’olive
+  float w = min(iPose.w * (uTheta - iPose.y) / iPose.z, iPose.w) - iPose.w * .2 * iBrin.y * smoothstep(0., .16, uRelache);
   if (s > w) {
-    // brin encore libre : il part du contact par la tangente, puis suit sa grande courbe
-    float x = max(w, 0.) * float(ANNEAUX - 1);
-    int c = int(x);
-    float f = x - float(c);
-    vec4 a = surNid(c, phi0), b = surNid(c + 1, phi0);
-    vec3 avant = surNid(c - 1, phi0).xyz, apres = surNid(c + 2, phi0).xyz;
-    float phiC = iPose.x + max(0., uTheta - iPose.y - iPose.z);
-    vec3 contact = mix(a.xyz, b.xyz, f);
-    contact = vec3(length(contact.xz) * sin(phiC), contact.y, length(contact.xz) * cos(phiC));
-    vec3 tC = normalize(mix(b.xyz - avant, apres - a.xyz, f));
-    vec3 nC = mix(lireNid(c, 1).xyz, lireNid(c + 1, 1).xyz, f);
+    float x = max(w, 0.) * DERNIER;
+    vec4 c = anneau(x);
+    float fini = max(0., uTheta - iPose.y - iPose.z);
+    float phi = w < 0. ? iPose.x : c.w;
+    vec3 contact = vec3(length(c.xz) * sin(phi), c.y, length(c.xz) * cos(phi));
+    vec3 tC = tangente(x), nC = face(x, phi);
+    tC = enCartesien(phi - c.w, vec3(tC.z, tC.x, tC.y));
     float u = (s - w) * iRuban.z;
-    if (enroule < 0.) tC = enCartesien(phiC, enCartesien(-a.w, tC));
-    vec3 ecartT = tC - enCartesien(phiC, lireLibre(0., 1));
-    float amorti = exp(-u / .8);
-    float onde = smoothstep(.4, 6., u) * .16;
-    float phase = u * .85 - uTemps * .55 + iRuban.w;
-    rP = contact + enCartesien(phiC, lireLibre(u, 0)) + ecartT * .8 * (1. - amorti);
-    rT = enCartesien(phiC, lireLibre(u, 1)) + ecartT * amorti;
-    rN = enCartesien(phiC, lireLibre(u, 2) + (nC - lireLibre(0., 2)) * amorti);
-    rP.y += onde * sin(phase);
-    rT.y += onde * .85 * cos(phase);
-    // le bout libre d’un brin posé quitte sa course et vient pendre au nid
-    float pendu = s > iPose.w ? smoothstep(0., 1., max((uTheta - iPose.y - iPose.z) / 1.9, uForme * step(iPose.y + iPose.z, uTheta))) : 0.;
-    rP = mix(rP, pN, pendu);
-    rT = mix(rT, tN, pendu);
-    rN = mix(rN, nN, pendu);
-    vNid.w = max(pendu, exp(-u * 5.));
+    vec3 P, T, N;
+    pendre(contact, tC, nC, phi, u, P, T, N);
+    // au dénouement, le brin glisse par-dessus le nid au lieu de le traverser
+    if (uRelache > 0.) {
+      float r = length(P.xz);
+      float haut = atan(contact.y - NID_CENTRE, length(contact.xz)), bas = max(atan(P.y - NID_CENTRE, r), -1.);
+      float manque = ventre(atan(P.x, P.z) - uTheta, haut, bas) + .04 + .07 * iBrin.x - r;
+      P.xz += P.xz / r * .5 * (manque + sqrt(manque * manque + .004)) * smoothstep(0., .25, u) * (1. - smoothstep(.4, .6, uRelache));
+    }
+
+    // tant qu’il est long, le fil est tendu : il suit sa grande courbe ; la fin du brin, elle, retombe
+    float tendu = uRelache > 0. ? 0. : smoothstep(1.5, 6., (1. - max(w, 0.)) * iRuban.z);
+    if (tendu > 0.) {
+      vec3 ecartT = tC - enCartesien(phi, lireLibre(0., 1));
+      vec3 ecartN = nC - enCartesien(phi, lireLibre(0., 2));
+      float amorti = exp(-u / .8);
+      float phase = u * .85 - uTemps * .55 + iRuban.w;
+      float onde = smoothstep(.4, 6., u) * .16;
+      vec3 L = contact + enCartesien(phi, lireLibre(u, 0)) + ecartT * .8 * (1. - amorti);
+      vec3 M = enCartesien(phi, lireLibre(u, 1)) + ecartT * amorti;
+      L.y += onde * sin(phase);
+      M.y += onde * .85 * cos(phase);
+      P = mix(P, L, tendu);
+      T = mix(T, M, tendu);
+      N = mix(N, enCartesien(phi, lireLibre(u, 2)) + ecartN * amorti, tendu);
+    }
+    // une fois posé, le bout libre vient prendre sa place dans la mèche qui pend
+    float pose = s <= iPose.w ? 0. : uRelache > 0. ? smoothstep(.14, 0., iPose.w - w) : smoothstep(0., 1., max(fini / 1.9, uForme));
+    rP = mix(P, rP, pose);
+    rT = mix(T, rT, pose);
+    rN = mix(N, versNous(rN, (s - iPose.w) * iRuban.z, phi), pose);
+    vNid.w = max(pose, exp(-u * 5.));
   }
+
   rT = normalize(rT);
   rN = normalize(rN - rT * dot(rN, rT));
   vec3 rW = cross(rT, rN);
 
-  // bord à peine froncé, chaque rive à son rythme
+  // bords à peine froncés, chaque rive à son rythme ; plus libres loin du nid
   float l = s * iRuban.z;
+  float ampleur = mix(.026, .013, vNid.w) * (1. + .6 * sin(l * 1.1 + iRuban.w * 5.));
   vec4 onde = vec4(l * 5.1, l * 7.9, l * 4.6, l * 8.7) + iRuban.w * vec4(1., 2.3, 3.1, 4.7);
-  vec2 fronce = vec2(sin(onde.x) + .5 * sin(onde.y), sin(onde.z) + .5 * sin(onde.w)) * .018;
-  vec2 pente = vec2(5.1 * cos(onde.x) + 3.95 * cos(onde.y), 4.6 * cos(onde.z) + 4.35 * cos(onde.w)) * .018;
+  vec2 fronce = vec2(sin(onde.x) + .5 * sin(onde.y), sin(onde.z) + .5 * sin(onde.w)) * ampleur;
+  vec2 pente = vec2(5.1 * cos(onde.x) + 3.95 * cos(onde.y), 4.6 * cos(onde.z) + 4.35 * cos(onde.w)) * ampleur;
   bool droite = position.y > 0.;
-  float bout = step(.5, position.x) * step(position.x, float(ANNEAUX) - 1.5);
-  rP += rW * position.y * hl * mix(.9, 1., bout) + rN * ((droite ? fronce.y : fronce.x) + position.z * .016 * bout);
+  // les bouts sont coupés en biseau, comme un ruban
+  float coupe = clamp(min(s, 1. - s) * iRuban.z / .17, 0., 1.);
+  float y = droite ? 1. : mix(1., -1., coupe);
+  rP += rW * y * hl + rN * ((droite ? fronce.y : fronce.x) * coupe + position.z * .016 * step(1e-4, coupe));
   rN = normalize(rN - rT * (droite ? pente.y : pente.x) - rW * (fronce.y - fronce.x) / (2. * hl));
+
   vNid.xyz = enCartesien(-uTheta, vec3(rP.z, rP.x, rP.y));
+  vFond = smoothstep(.1, -1.5, rP.z);
   vCoupe = position.yz;
   vFace = normalMatrix * rN;
   vBord = normalMatrix * rW;
   vTeinte = iTeinte;
-  vNormalMapUv = vec2(l + iRuban.w * 3.1, position.y * hl + iRuban.w * 1.7) * uFoilRepeat;
+  vNormalMapUv = vec2(l + iRuban.w * 3.1, y * hl + iRuban.w * 1.7) * uFoilRepeat;
   vRoughnessMapUv = vNormalMapUv;
 }
 `;
 
 const CREUX = /* glsl */ `
-uniform sampler2D uRelief;
 uniform float uForme;
 uniform mat3 uVersNid;
+varying vec2 vCoupe;
+varying vec3 vFace, vBord;
+varying vec4 vTeinte;
 varying vec4 vNid;
-vec2 lireRelief(vec3 q, float d){
-  return texture2D(uRelief, vec2(atan(q.x, q.z) / 6.2831853, asin(q.y / d) / 3.14159265 + .5)).rg;
-}
+varying float vFond;
 // Ce qui dépasse autour du point, puis ce que croise le reflet : l’or ne s’assombrit que s’il réfléchit de l’or
 float creux(vec3 reflet){
   vec3 q = vNid.xyz - vec3(0., NID_CENTRE, 0.);
@@ -143,16 +200,23 @@ float creux(vec3 reflet){
   vec3 a = q + reflet * .06, b = q + reflet * .15;
   float da = length(a), db = length(b);
   c += clamp((lireRelief(a, da).x - da) / .05, 0., 1.) * .4 + clamp((lireRelief(b, db).x - db) / .08, 0., 1.) * .3;
-  return min(c, 1.) * vNid.w * uForme;
+  // un sillon de chaque côté du ruban : il suffit tant que le nid se forme, et détache les bouts qui pendent
+  float sillon = smoothstep(.4, 1., abs(vCoupe.x)) * mix(.45, .3, uForme);
+  return max(sillon, min(c, 1.) * uForme * vNid.w);
 }
 `;
 
 const OMBRE = /* glsl */ `
 {
   float c = creux(uVersNid * reflect(-geometryViewDir, normal));
-  vec3 ombre = pow(vTeinte * .92, vec3(c * 2.2)) * (1. - .94 * c);
+  vec3 ombre = pow(vTeinte.rgb * .92, vec3(c * 2.2)) * (1. - .94 * c) * mix(1., .22, vFond);
   reflectedLight.indirectSpecular *= ombre;
   reflectedLight.directSpecular *= ombre;
+  // au fond d’un pli aucune lampe n’arrive : l’éclat y est rabattu
+  vec3 total = reflectedLight.indirectSpecular + reflectedLight.directSpecular;
+  float rabat = min(1., mix(12., .3, smoothstep(.4, .85, c)) / max(max(total.r, total.g), 1e-4));
+  reflectedLight.indirectSpecular *= rabat;
+  reflectedLight.directSpecular *= rabat;
 }
 `;
 
@@ -162,7 +226,7 @@ const NORMALE = THREE.ShaderChunk.normal_fragment_begin.replace(
 );
 
 export function matiereRubans(gold: GoldFactory, rubans: Rubans, etat: EtatRubans) {
-  const material = gold.make({ color: 0xffffff, roughness: 0.3, relief: 0.3, repeat: 0.3 });
+  const material = gold.make({ color: 0xffffff, roughness: 0.33, relief: 0.3, repeat: 0.3 });
   const base = material.onBeforeCompile;
   material.defines = {
     ...material.defines,
@@ -170,21 +234,50 @@ export function matiereRubans(gold: GoldFactory, rubans: Rubans, etat: EtatRuban
     CASES: rubans.cases,
     PAS_LIBRE: rubans.pasLibre.toFixed(4),
     NID_CENTRE: NID.centre.toFixed(4),
+    BAS: `vec3(${BAS.toArray().map((x) => x.toFixed(4)).join(", ")})`,
   };
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
     Object.assign(shader.uniforms, etat, { uNid: { value: rubans.nid }, uLibre: { value: rubans.libre }, uRelief: { value: rubans.relief } });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\n${SOMMETS}`)
+      .replace("#include <common>", `#include <common>\n${RELIEF}${SOMMETS}`)
       .replace("#include <color_vertex>", `#include <color_vertex>\n${ASSEMBLAGE}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = rN;")
       .replace("#include <begin_vertex>", "vec3 transformed = rP;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vCoupe;\nvarying vec3 vFace, vBord, vTeinte;\n${CREUX}`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${OMBRE}`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vTeinte;")
-      .replace("#include <normal_fragment_begin>", NORMALE);
+      .replace("#include <common>", `#include <common>\n${RELIEF}${CREUX}`)
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vTeinte.rgb;")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor *= vTeinte.w;")
+      .replace("#include <normal_fragment_begin>", NORMALE)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${OMBRE}`);
   };
   material.customProgramCacheKey = () => "pates-ruban";
+  return material;
+}
+
+/** Or poli de la fourchette ; les dents s’éteignent là où elles plongent dans le nid. */
+export function matiereFourchette(gold: GoldFactory, { uForme }: EtatRubans) {
+  const material = gold.make({ alloy: "jaune", roughness: 0.16, relief: 0.2, repeat: 0.3 });
+  const base = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    shader.uniforms.uForme = uForme;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vHaut;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHaut = position.y;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vHaut;\nuniform float uForme;")
+      .replace(
+        "#include <aomap_fragment>",
+        `#include <aomap_fragment>
+         {
+           float c = uForme * smoothstep(.72, .22, vHaut) * smoothstep(-2.2, -1.8, vHaut);
+           vec3 ombre = pow(diffuseColor.rgb, vec3(c * 1.6)) * (1. - .9 * c);
+           reflectedLight.indirectSpecular *= ombre;
+           reflectedLight.directSpecular *= ombre;
+         }`,
+      );
+  };
+  material.customProgramCacheKey = () => "pates-fourchette";
   return material;
 }

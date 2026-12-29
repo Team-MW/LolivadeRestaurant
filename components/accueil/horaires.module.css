@@ -11,7 +11,9 @@
 .horaires dl {
   display: grid;
   grid-template-columns: 1fr auto auto;
-  column-gap: 1.25em;
+  column-gap: clamp(0.7em, 3.6vw, 1.25em);
+  /* sur les plus petits téléphones, la ligne la plus longue tient encore */
+  font-size: min(1em, 5vw);
 }
 
 .horaires dl > div {

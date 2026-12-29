@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { LEAVES, leafGeometry } from "../geometry";
 import type { Kit } from "../types";
 import { lightForFood, type Studio } from "./pizza-light";
+import type { ContactShade } from "./pizza-map";
 import { cheeseHeight, seeded, WEDGE } from "./pizza-recipe";
 
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -27,31 +28,34 @@ const at = (kind: Spot["kind"], r: number, degrees: number, angle: number, lengt
   return { kind, x: Math.cos(a) * r, z: Math.sin(a) * r, angle: THREE.MathUtils.degToRad(angle), length, width, model };
 };
 
-/** L’olive tombée du logo, au centre : elle aussi laisse son ombre. */
-export const HERO = { length: 0.42, width: 0.31 };
+/** L’olive tombée du logo, au centre, couchée en diagonale comme sur l’enseigne : elle aussi laisse son ombre. */
+export const HERO = { length: 0.42, width: 0.31, angle: 0.8 };
 
 /** Mise en place : trois paires de feuilles en triangle, les olives dans les vides. */
 const SPOTS: readonly Spot[] = [
-  { kind: "olive", x: 0, z: 0, angle: 0, length: HERO.length * 0.8, width: HERO.width * 0.8 },
+  { kind: "olive", x: 0, z: 0, angle: HERO.angle, length: HERO.length * 0.8, width: HERO.width * 0.8 },
   at("leaf", 1.16, 50, 14, 0.62, 0.235, 2),
   at("leaf", 1.36, 80, 128, 0.54, 0.21, 0),
   at("leaf", 1.2, 172, 232, 0.62, 0.235, 3),
   at("leaf", 1.4, 205, 160, 0.54, 0.21, 1),
   at("leaf", 1.2, 290, 2, 0.62, 0.235, 2),
   at("leaf", 1.36, 324, 262, 0.54, 0.21, 0),
-  at("ring", 1.52, 20, 0, 0.18, 0.18),
-  at("ring", 1.02, 112, 0, 0.18, 0.18),
-  at("ring", 1.56, 144, 0, 0.18, 0.18),
+  at("ring", 1.52, 20, 0, 0.2, 0.2),
+  at("ring", 1.02, 112, 0, 0.17, 0.17),
+  at("ring", 1.56, 144, 0, 0.19, 0.19),
   at("ring", 0.94, 238, 0, 0.18, 0.18),
-  at("ring", 1.6, 260, 0, 0.18, 0.18),
-  at("ring", 0.9, 350, 0, 0.18, 0.18),
+  at("ring", 1.6, 260, 0, 0.2, 0.2),
+  at("ring", 0.9, 350, 0, 0.17, 0.17),
 ];
+const RING_RADIUS = 0.186;
 
-const footprint = (s: Spot, x: number, z: number) => {
+/** Position d’un point dans le repère d’une garniture : u le long de son grand axe (±1 aux bouts), v en travers. */
+const local = (s: Spot, x: number, z: number) => {
   const dx = x - s.x, dz = z - s.z;
-  const u = (dx * Math.cos(s.angle) + dz * Math.sin(s.angle)) / s.length;
-  const v = Math.abs(-dx * Math.sin(s.angle) + dz * Math.cos(s.angle));
-  return { u, v, width: s.width * Math.sqrt(Math.max(0, 1 - u * u)) };
+  return {
+    u: (dx * Math.cos(s.angle) + dz * Math.sin(s.angle)) / s.length,
+    v: -dx * Math.sin(s.angle) + dz * Math.cos(s.angle),
+  };
 };
 
 export interface Topping {
@@ -61,8 +65,10 @@ export interface Topping {
   tilt: THREE.Euler;
   /** Instant (en p) où la garniture touche la pizza. */
   time: number;
-  /** Trajectoire de chute : dérive et tournoiement propres à chacune. */
+  /** Écart horizontal au départ de la chute. */
   drift: THREE.Vector3;
+  /** Tournoiement pendant la chute. */
+  spin: THREE.Vector3;
 }
 
 /** Une feuille du logo, couchée, orientée, qui épouse mollement ce qu’elle recouvre. */
@@ -84,7 +90,7 @@ function laidLeaf(spot: Spot, light: boolean): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const x = spot.x + v.x, z = spot.z + v.z;
-    const { u, v: across } = footprint(spot, x, z);
+    const { u, v: across } = local(spot, x, z);
     // pointe à peine relevée, bords légèrement roulés
     p.setY(i, v.y + cheeseHeight(x, z) * 0.8 + 0.03 * u * u + 0.035 * u * u * u + across * across * 0.7);
   }
@@ -92,15 +98,40 @@ function laidLeaf(spot: Spot, light: boolean): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Rondelle d’olive : section presque carrée, arêtes adoucies, large trou. */
+/** La silhouette d’une feuille posée : l’étendue en travers, tranche par tranche, de la base à la pointe. */
+function silhouette(geometry: THREE.BufferGeometry, spot: Spot) {
+  const BINS = 20;
+  const low = new Float32Array(BINS + 1).fill(Infinity), high = new Float32Array(BINS + 1).fill(-Infinity);
+  const p = geometry.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const { u, v } = local(spot, spot.x + p.getX(i), spot.z + p.getZ(i));
+    const bin = Math.round(clamp((u + 1) / 2, 0, 1) * BINS);
+    low[bin] = Math.min(low[bin], v);
+    high[bin] = Math.max(high[bin], v);
+  }
+  return (u: number) => {
+    const x = clamp((u + 1) / 2, 0, 1) * BINS, i = Math.min(Math.floor(x), BINS - 1), f = x - i;
+    return { low: low[i] * (1 - f) + low[i + 1] * f, high: high[i] * (1 - f) + high[i + 1] * f };
+  };
+}
+
+/** Rondelle d’olive : une tranche plate, percée au dénoyauteur ; la chair est mate et claire, la peau sombre. */
 function ringGeometry(light: boolean) {
-  const steps = light ? 12 : 20;
-  const squared = (v: number) => Math.sign(v) * Math.abs(v) ** 0.6;
-  const profile = Array.from({ length: steps + 1 }, (_, i) => {
-    const t = (i / steps) * Math.PI * 2;
-    return new THREE.Vector2(0.132 + squared(Math.cos(t)) * 0.05, -squared(Math.sin(t)) * 0.046);
-  });
-  return new THREE.LatheGeometry(profile, light ? 24 : 44);
+  const profile = [
+    [0.08, -0.034], [0.077, 0], [0.078, 0.026], [0.084, 0.035], [0.098, 0.036], [0.13, 0.034], [0.16, 0.035],
+    [0.173, 0.031], [0.181, 0.02], [RING_RADIUS, 0.002], [0.184, -0.016], [0.176, -0.03], [0.16, -0.036], [0.1, -0.036], [0.08, -0.034],
+  ].map(([x, y]) => new THREE.Vector2(x, y)).reverse();
+  const curve = new THREE.SplineCurve(profile);
+  const geometry = new THREE.LatheGeometry(curve.getPoints(light ? 16 : 30), light ? 22 : 36);
+  const p = geometry.getAttribute("position");
+  const flesh = new THREE.Color(0xc4b566), core = new THREE.Color(0x5a3c1c), peel = new THREE.Color(0x2b1a10), c = new THREE.Color();
+  const colors = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getX(i), p.getZ(i));
+    c.lerpColors(core, flesh, smoothstep(r, 0.078, 0.1)).lerp(peel, smoothstep(r, 0.17, 0.177)).toArray(colors, i * 3);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 /** Le fromage le plus haut sous une rondelle : c’est là-dessus qu’elle repose. */
@@ -113,62 +144,76 @@ function restingHeight(x: number, z: number, radius: number) {
 export interface Toppings {
   items: readonly Topping[];
   update(p: number): void;
-  /** Ombre de contact à cuire dans la pâte. */
-  shadeAt(x: number, z: number, out: { shade: number; time: number }): void;
+  /** Ombres de contact à cuire dans la carte. */
+  shades: readonly ContactShade[];
+  /** Instant où l’ombre des garnitures se pose à une distance du centre. */
+  shadeTime(radius: number): number;
   dispose(): void;
 }
 
 /** `landing` : instant où l’olive touche la pâte ; `arrival` : instant où la pizza est faite à une distance du centre. */
 export function createToppings(kit: Kit, studio: Studio, landing: number, arrival: (radius: number) => number): Toppings {
   const { gold, light } = kit;
-  const green = lightForFood(gold.make({ alloy: "vert", roughness: 0.34, relief: 0.35, repeat: 0.34 }), studio);
-  const dark = lightForFood(gold.make({ color: 0x8a5f26, roughness: 0.2, relief: 0.2, repeat: 0.34 }), studio);
+  const leafGold = lightForFood(gold.make({ color: 0xb3b25e, roughness: 0.44, relief: 0.3, repeat: 0.34 }), studio);
+  const oliveGold = lightForFood(gold.make({ color: 0xffffff, vertexColors: true, roughness: 0.36, relief: 0.16, repeat: 0.34 }), studio);
   const random = seeded(5);
   const ring = ringGeometry(light);
   const geometries: THREE.BufferGeometry[] = [ring];
+  const shades: ContactShade[] = [];
 
-  const times = SPOTS.map((spot) => (spot.kind === "olive" ? landing : arrival(Math.hypot(spot.x, spot.z)) + random() * 0.012));
-  const items = SPOTS.flatMap((spot, i): Topping[] => {
-    if (spot.kind === "olive") return [];
+  const items = SPOTS.flatMap((spot): Topping[] => {
     const isLeaf = spot.kind === "leaf";
     const geometry = isLeaf ? laidLeaf(spot, light) : ring;
+    const outline = isLeaf ? silhouette(geometry, spot) : null;
+    const strength = isLeaf ? 0.66 : 0.78;
+    shades.push({
+      x: spot.x,
+      z: spot.z,
+      reach: spot.length + 0.2,
+      at(x, z) {
+        // l’ombre glisse un peu vers l’avant droit, à l’opposé du panneau
+        const { u, v } = local(spot, x - 0.014, z - 0.024);
+        const half = spot.width * Math.sqrt(Math.max(0, 1 - u * u));
+        const { low, high } = outline?.(u) ?? { low: -half, high: half };
+        const edge = Math.hypot(Math.max(low - v, v - high, 0), Math.max(Math.abs(u) - 1, 0) * spot.length);
+        return strength * (1 - smoothstep(edge, 0, 0.1)) ** 2;
+      },
+    });
+    if (spot.kind === "olive") return [];
     if (isLeaf) geometries.push(geometry);
-    const mesh = new THREE.Mesh(geometry, isLeaf ? green : dark);
-    const lean = isLeaf ? 0 : 0.24;
-    const tilt = new THREE.Euler((random() - 0.5) * lean, 0, (random() - 0.5) * lean);
-    const rest = new THREE.Vector3(spot.x, isLeaf ? 0.05 : restingHeight(spot.x, spot.z, 0.13) + 0.065, spot.z);
+
+    const mesh = new THREE.Mesh(geometry, isLeaf ? leafGold : oliveGold);
+    // aucune rondelle n’est tout à fait ronde, ni tout à fait à plat
+    if (!isLeaf) mesh.scale.set(1, 0.9 + random() * 0.3, 0.88 + random() * 0.12).multiplyScalar(spot.length / RING_RADIUS);
+    const lean = isLeaf ? 0 : 0.34;
+    const tilt = new THREE.Euler((random() - 0.5) * lean, random() * Math.PI, (random() - 0.5) * lean);
+    if (isLeaf) tilt.y = 0;
+    const rest = new THREE.Vector3(spot.x, isLeaf ? 0.05 : restingHeight(spot.x, spot.z, 0.13) + 0.066, spot.z);
     const angle = (Math.atan2(spot.z, spot.x) + Math.PI * 2) % (Math.PI * 2);
-    const drift = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2);
-    return [{ mesh, rest, tilt, drift, slice: Math.floor(angle / WEDGE), time: times[i] }];
+    // elles arrivent par les côtés et par l’arrière : rien ne passe devant l’olive
+    const aside = (spot.x < 0 ? -1 : 1) * (0.5 + 1.5 * Math.max(0, 1 - Math.abs(spot.x)) + random() * 0.4);
+    const drift = new THREE.Vector3(aside, 0, -0.15 - random() * 0.4);
+    const spin = new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(2);
+    return [{ mesh, rest, tilt, drift, spin, slice: Math.floor(angle / WEDGE), time: arrival(Math.hypot(spot.x, spot.z)) + random() * 0.012 }];
   });
 
   return {
     items,
+    shades,
+    shadeTime(radius) {
+      return radius < HERO.length ? landing : arrival(radius);
+    },
     /** Elles pleuvent depuis le décor précédent, touchent la pizza et rebondissent à peine. */
     update(p) {
-      for (const { mesh, rest, tilt, time, drift } of items) {
+      for (const { mesh, rest, tilt, time, drift, spin } of items) {
         const high = Math.max(0, (time - p) / FALL);
         const after = clamp((p - time) / 0.03, 0, 1);
         const hop = 0.09 * Math.sin(after * Math.PI) * (1 - after);
+        const away = high ** 0.6;
         mesh.visible = high < 1;
-        mesh.position.set(rest.x + drift.x * high * 0.9, rest.y + 6.4 * high ** 1.35 + hop, rest.z + drift.z * high * 0.9);
-        mesh.rotation.set(tilt.x + drift.x * high * 4.2 + hop * drift.z * 1.6, drift.y * high * 2.6, tilt.z + drift.z * high * 4.2 - hop * drift.x * 1.6);
+        mesh.position.set(rest.x + drift.x * away, rest.y + 6.4 * high ** 1.35 + hop, rest.z + drift.z * away);
+        mesh.rotation.set(tilt.x + spin.x * high * 4.2 + hop * spin.z * 1.6, tilt.y + spin.y * high * 2.6, tilt.z + spin.z * high * 4.2 - hop * spin.x * 1.6);
       }
-    },
-    shadeAt(x, z, out) {
-      out.shade = 0;
-      out.time = 1;
-      SPOTS.forEach((spot, i) => {
-        if (Math.hypot(x - spot.x, z - spot.z) > spot.length + 0.2) return;
-        // l’ombre glisse un peu vers l’avant droit, à l’opposé du panneau
-        const { u, v, width } = footprint(spot, x - 0.012, z - 0.02);
-        const edge = Math.max(v - width, 0) + Math.max(Math.abs(u) - 1, 0) * spot.length;
-        const shade = (spot.kind === "leaf" ? 0.58 : 0.75) * (1 - smoothstep(edge, 0, 0.09)) ** 2;
-        if (shade > out.shade) {
-          out.shade = shade;
-          out.time = times[i];
-        }
-      });
     },
     dispose() {
       geometries.forEach((g) => g.dispose());

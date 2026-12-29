@@ -4,7 +4,7 @@ import localFont from "next/font/local";
 export const garamond = localFont({
   src: [
     { path: "../assets/polices/garamond.woff2", weight: "400 800", style: "normal" },
-    { path: "../assets/polices/garamond-italique.woff2", weight: "400 800", style: "italic" },
+    { path: "../assets/polices/garamond-italique.woff2", weight: "500", style: "italic" },
   ],
   variable: "--font-garamond",
   display: "swap",

@@ -2,11 +2,12 @@ import { restaurant } from "@/content/restaurant";
 import { textes } from "@/content/textes";
 import { Decor } from "../decor";
 import { Logo, Olive } from "../logo";
+import { Chargement } from "../scene/chargement";
 import styles from "./accueil.module.css";
 
 export function Specialites() {
   return (
-    <p className={styles.specialites} data-ligne="">
+    <p className={`${styles.specialites} apres-chargement`} data-ligne="">
       {restaurant.specialites.join(" - ")}
     </p>
   );
@@ -21,9 +22,9 @@ export function Enseigne() {
         <h1 className={styles.enseigne}>
           <Logo titre={restaurant.nom} />
         </h1>
-        <span className={styles.fil} aria-hidden="true" />
+        <Chargement />
         <Specialites />
-        <a className={styles.suivre} href="#olivade">
+        <a className={`${styles.suivre} apres-chargement`} href="#olivade">
           {textes.enseigne.invitation}
           <Olive />
         </a>

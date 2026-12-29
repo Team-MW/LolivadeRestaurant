@@ -6,7 +6,7 @@ import styles from "./barre.module.css";
 export function Barre({ accueil = false }: { accueil?: boolean }) {
   const reserver = ouvertureReservation(accueil);
   return (
-    <nav className={styles.barre} aria-label="Raccourcis">
+    <nav className={`${styles.barre} ${accueil ? "apres-chargement" : ""}`} aria-label="Raccourcis">
       {liens(accueil).map(({ href, nom }) => (
         <Link key={href} href={href}>
           {nom}

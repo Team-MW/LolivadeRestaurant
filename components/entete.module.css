@@ -111,6 +111,21 @@
   text-decoration-color: currentColor;
 }
 
+/* Téléphone couché : peu de hauteur */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .entete {
+    padding-block: 0.75rem;
+  }
+
+  .entete::before {
+    bottom: -0.75rem;
+  }
+
+  .etat {
+    top: 0.8rem;
+  }
+}
+
 @media (max-width: 760px) {
   .entete {
     justify-content: center;
@@ -129,5 +144,10 @@
     top: calc(1rem + env(safe-area-inset-top));
     right: var(--marge);
     text-align: center;
+  }
+
+  /* dès que la page bouge, la branche passe sous l’adresse */
+  :global(html[data-parti]) .entete::before {
+    opacity: 0.94;
   }
 }

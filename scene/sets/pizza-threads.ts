@@ -11,29 +11,32 @@ uniform mat4 uSlices[${SLICES}];
 
 /**
  * Un demi-fil, de son attache au milieu de l’écart. `position` = (angle autour, avancée 0..1, moitié 0 ou 1).
- * Tendu, il s’affine ; rompu, il se rétracte vers sa part et pend en goutte.
+ * Tendu, il s’affine ; rompu, il se rétracte vers sa part et pend en goutte le long de la tranche.
  */
 const VERTEX_SHAPE = /* glsl */ `
 vec3 from = (uSlices[int(aThread.x)] * vec4(aAnchorA, 1.)).xyz;
 vec3 to = (uSlices[int(aThread.y)] * vec4(aAnchorB, 1.)).xyz;
 if (position.z > .5) { vec3 other = from; from = to; to = other; }
-vec3 span = to - from;
-float gap = length(span);
+float gap = length(to - from);
+vec3 toward = (to - from) / max(gap, 1e-4);
 float snap = smoothstep(aThread.w, aThread.w * 1.25, gap);
 float t = position.y;
-float s = t * .5 * mix(1., .30, snap);              // chemin parcouru, en fraction de l’écart
-float sag = gap * .16;
-float droop = snap * .11;
+float run = t * .5 * min(gap, aThread.w) * mix(1., .5, snap); // longueur de fil depuis l’attache
 
-vec3 centre = from + span * s - vec3(0., sag * 4. * s * (1. - s) + droop * t * t, 0.);
-vec3 along = normalize(span * .5 - vec3(0., sag * 2. * (1. - 2. * s) + droop * 2. * t, 0.));
-vec3 across = normalize(cross(along, vec3(0., 1., 0.)) + vec3(1e-5, 0., 0.));
+// tendu, il file droit avec un peu de mou ; rompu, il se couche vers le bas
+float bend = max(snap * 15., .01);
+float level = exp(-bend * run);
+float s = run / max(gap, 1e-4);
+float slack = .64 * (1. - snap);
+vec3 centre = from + toward * (1. - level) / bend;
+centre.y -= run - (1. - level) / bend + slack * gap * s * (1. - s);
+vec3 along = normalize(toward * level - vec3(0., 1. - level + slack * (1. - 2. * s), 0.));
+vec3 across = normalize(cross(toward, vec3(0., 1., 0.)) + vec3(1e-5, 0., 0.));
 vec3 side = cross(along, across);
 
 // évasé dans le fromage, fin au milieu ; une perle au bout quand il a cassé
-float reach = s * gap;
-float radius = aThread.z / (1. + gap * 2.6) + aThread.z * 1.5 * exp(-reach / .035);
-radius += snap * aThread.z * .9 * smoothstep(.70, .90, t);
+float radius = aThread.z / (1. + min(gap, aThread.w) * 2.6) + aThread.z * 1.5 * exp(-run / .035);
+radius += snap * aThread.z * .7 * smoothstep(.65, .90, t);
 radius *= mix(1., sqrt(max(0., 1. - pow(t, 12.))), snap) * smoothstep(.07, .12, gap);
 vec3 around = across * cos(position.x) + side * sin(position.x);
 vec3 objectNormal = around;
@@ -64,7 +67,7 @@ export function createThreads(kit: Kit, studio: Studio, matrices: THREE.Matrix4[
         const slide = r + (random() - 0.5) * 0.22;
         anchors.push(c * r + s * INSET, y, s * r - c * INSET);
         ends.push(c * slide - s * INSET, y, s * slide + c * INSET);
-        data.push((edge + SLICES - 1) % SLICES, edge, 0.009 + random() ** 2 * 0.017, 0.2 + random() * 0.34);
+        data.push((edge + SLICES - 1) % SLICES, edge, 0.009 + random() ** 2 * 0.017, 0.2 + random() ** 0.7 * 0.36);
       }
       r += random() < 0.45 ? 0.05 + random() * 0.05 : 0.3 + random() * 0.35;
     }

@@ -1,7 +1,15 @@
 import * as THREE from "three";
+import { seeded } from "../random";
 import type { Ambience, Kit, StageSet } from "../types";
 import { createGlints, createHalo, createWake, createWeather, fallingBlur, fallingLeaf, fallingOlive } from "./olivade-chute";
 import { leafLowPoly, leafSoft, MODEST, SHARP, smallOlive } from "./olivade-feuilles";
+
+const { clamp, lerp, smoothstep, smootherstep } = THREE.MathUtils;
+
+/** Pendant la lecture, l’olive flotte un peu à droite du centre, à l’opposé du texte. */
+const ASIDE = 1.2;
+/** Demi-hauteur visible dans le plan de l’olive ; la scène recule en portrait pour garder presque autant en largeur. */
+const HALF_VIEW = 3.24;
 
 type Quad = readonly [number, number, number, number];
 /** Une instance : colonne, départ, profondeur, taille ; puis ses quatre hasards. */
@@ -15,28 +23,26 @@ interface Layer {
   /** Profondeur, en fraction de la distance caméra–olive (1 = plan net). */
   depth: readonly [number, number];
   size: readonly [number, number];
+  /** Plus il est grand, plus les petites tailles l’emportent. */
+  tail?: number;
   /** Creux au centre : 1 = répartition égale, plus petit = tout vers les bords. */
   hollow: number;
 }
 
-/** Générateur à graine : la même pluie à chaque visite. */
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** Tombe à chaque pas le plus loin possible des précédents : des feuilles semées ainsi ne font pas de paquets. */
+const GOLDEN = 0.618034;
 
-function sow({ count, depth, size, hollow }: Layer, random: () => number): Flake[] {
+/** `lean` : part des feuilles semées à droite, à l’opposé du texte. */
+function sow({ count, depth, size, tail = 1, hollow }: Layer, lean: number, random: () => number): Flake[] {
   const between = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
   return Array.from({ length: count }, (_, i) => {
-    const s = ((i + random()) / count) * 2 - 1;
+    const s = (i + 0.2 + 0.6 * random()) / count - (1 - lean);
+    const column = s < 0 ? -1.1 * (-s / (1 - lean)) ** hollow : 1.1 * (s / lean) ** hollow;
+    // les feuilles d’une même colonne vont à la même allure : elles ne se rattrapent pas
+    const pace = 0.5 + 0.5 * Math.sin(column * 7);
     return {
-      place: [Math.sign(s) * Math.abs(s) ** hollow * 1.1, random(), between(depth, random()), between(size, random())],
-      seed: [random(), random(), random(), random()],
+      place: [column, (i * GOLDEN + 0.1 * random()) % 1, between(depth, random()), between(size, random() ** tail)],
+      seed: [pace, random(), random(), random()],
     };
   });
 }
@@ -73,9 +79,9 @@ function instanced(source: THREE.BufferGeometry, flakes: readonly Flake[]): THRE
 
 /** L’olivade : la récolte. Une pluie lente de feuilles d’or, et l’olive qui la traverse. */
 export function createOlivadeSet(kit: Kit): StageSet {
-  const __t0 = performance.now();
   const { gold, light } = kit;
   const random = seeded(1937);
+  const lean = light ? 0.5 : 0.66;
   const group = new THREE.Group();
   const ambience: Ambience = {
     top: new THREE.Color(0.006, 0.008, 0.02),
@@ -97,36 +103,36 @@ export function createOlivadeSet(kit: Kit): StageSet {
 
   // --- plan net : celui de l’olive
   const leafGold = fallingLeaf(gold.make({ color: 0xffffff, vertexColors: true, roughness: 0.3, relief: 0.45 }), weather);
+  const rain = sow({ count: light ? 28 : 56, depth: [0.75, 1.35], size: [0.4, 0.85], hollow: 0.7 }, lean, random);
   for (let shape = 0; shape < 7; shape++) {
-    const rain = sow({ count: light ? 4 : 7, depth: [0.75, 1.35], size: [0.4, 0.85], hollow: 0.62 }, random);
-    add(leafLowPoly(shape, light ? MODEST : SHARP), [...rain, ...GRAND.filter((flake) => flake.shape === shape)], leafGold);
+    const flakes = [...rain.filter((_, i) => i % 7 === shape), ...GRAND.filter((flake) => flake.shape === shape)];
+    add(leafLowPoly(shape, light ? MODEST : SHARP), flakes, leafGold);
   }
   const oliveGold = fallingOlive(gold.make({ roughness: 0.28, relief: 0.4 }), weather);
-  add(smallOlive(light ? 16 : 24), sow({ count: light ? 12 : 16, depth: [0.8, 1.8], size: [0.3, 0.55], hollow: 0.55 }, random), oliveGold);
+  add(smallOlive(light ? 16 : 24), sow({ count: light ? 12 : 16, depth: [0.8, 1.8], size: [0.3, 0.55], hollow: 0.7 }, lean, random), oliveGold);
 
   // --- lointain
-  const farGold = fallingBlur(gold.make({ roughness: 0.34, relief: 0, repeat: 0.02 }), weather, 0.032);
+  const farGold = fallingBlur(gold.make({ roughness: 0.34, relief: 0, repeat: 0.02 }), weather, 0.032, 0.2);
   for (const shape of [1, 3]) {
-    add(leafSoft(shape, 10, 10), sow({ count: light ? 45 : 75, depth: [1.5, 3.2], size: [0.18, 0.4], hollow: 0.8 }, random), farGold, 1);
+    add(leafSoft(shape, 10, 10), sow({ count: light ? 45 : 75, depth: [1.5, 3.2], size: [0.18, 0.4], hollow: 0.8 }, lean, random), farGold, 1);
   }
   const speck = new THREE.PlaneGeometry(2, 2);
   const glints = createGlints(weather);
-  add(speck, sow({ count: light ? 500 : 1300, depth: [1, 3.8], size: [0.022, 0.07], hollow: 0.85 }, random), glints, 2);
+  add(speck, sow({ count: light ? 500 : 1300, depth: [1, 3.8], size: [0.02, 0.08], hollow: 0.85, tail: 2 }, lean, random), glints, 2);
 
   // --- l’olive : son aura et son sillage
   const wake = createWake(weather);
-  add(speck, sow({ count: light ? 140 : 280, depth: [1, 1], size: [0.022, 0.034], hollow: 1 }, random), wake, 3);
-  const aura = createHalo();
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), aura);
-  halo.scale.setScalar(3);
+  add(speck, sow({ count: light ? 140 : 280, depth: [1, 1], size: [0.022, 0.034], hollow: 1 }, 0.5, random), wake, 3);
+  const aura = createHalo(weather);
+  const halo = new THREE.Mesh(speck, aura);
+  halo.frustumCulled = false;
   group.add(halo);
-  geometries.push(speck, halo.geometry);
+  geometries.push(speck);
 
   // --- tout contre l’objectif
-  const nearGold = fallingBlur(gold.make({ color: 0xe0a243, roughness: 0.42, relief: 0, repeat: 0.02 }), weather, 0.16);
+  const nearGold = fallingBlur(gold.make({ roughness: 0.32, relief: 0.5, repeat: 0.1 }), weather, 0.12, 0.25);
   for (const shape of [0, 2]) add(leafSoft(shape), CLOSE.filter((flake) => flake.shape === shape), nearGold, 4);
 
-  console.warn('olivade build ms', (performance.now() - __t0).toFixed(1));
   let time = 0;
   return {
     group,
@@ -135,12 +141,15 @@ export function createOlivadeSet(kit: Kit): StageSet {
       time = frame.time;
       weather.uTime.value = time;
       weather.uP.value = p;
-      weather.uRush.value = THREE.MathUtils.clamp(frame.velocity, -3, 3);
+      weather.uRush.value = clamp(frame.velocity, -3, 3);
       weather.uPointer.value.set(frame.pointer.x, frame.pointer.y);
-      // le texte se lit au centre gauche en paysage, dans la moitié basse en portrait
-      const wide = THREE.MathUtils.smoothstep(frame.aspect, 0.7, 1.4);
-      weather.uCalm.value.set(-0.22 * wide, -0.5 * (1 - wide), THREE.MathUtils.lerp(1.05, 0.62, wide), 0.55);
-      halo.position.copy(olivePosition(p, weather.uOlive.value)).setZ(-1.5);
+      // le texte se lit au centre gauche en paysage, dans la moitié basse en portrait ; avant et après, il défile avec la page
+      const wide = smoothstep(frame.aspect, 0.7, 1.4);
+      const slide = Math.max(0, 1 - p / 0.2) - Math.max(0, (p - 0.8) / 0.2);
+      weather.uCalm.value.set(-0.5 * wide, -0.5 * (1 - wide) - slide, lerp(1.05, 0.54, wide), lerp(0.5, 0.42, wide));
+      weather.uDensity.value = clamp(frame.aspect / 1.5, 0.6, 1);
+      weather.uSide.value = ASIDE / (HALF_VIEW * Math.max(frame.aspect, 0.89));
+      olivePosition(p, weather.uOlive.value);
     },
     camera(p, out) {
       out.position.set(Math.sin((p - 0.5) * 2) * 0.35, 2.5 - p, 13);
@@ -148,10 +157,12 @@ export function createOlivadeSet(kit: Kit): StageSet {
     },
     olive(p, out) {
       olivePosition(p, out.position);
-      // elle roule sur elle-même à mesure qu’elle tombe ; ses deux points passent devant nous au milieu de la lecture
+      // elle roule à mesure qu’elle tombe : de côté en entrant, puis elle nous montre ses deux points, puis se détourne ;
+      // un peu plus en arrière, la jointure de sa feuille d’or leur dessinerait un sourire
       const hold = reading(p);
-      out.rotation.set((0.6 - out.position.y) * 0.5, Math.sin(time * 0.24) * 0.6 * hold, 0);
-      out.scale = 1 + 0.16 * hold;
+      const facing = -0.25 + 0.3 * Math.sin(time * 0.24);
+      out.rotation.set(0.04 + (1.6 - out.position.y) * 0.25, lerp(p < 0.5 ? 1.9 : -2.2, facing, hold), 0);
+      out.scale = 1 + 0.4 * hold;
     },
     dispose() {
       [glints, wake, aura].forEach((m) => m.dispose());
@@ -162,13 +173,13 @@ export function createOlivadeSet(kit: Kit): StageSet {
 
 /** 0 aux deux bouts du décor, 1 pendant la lecture. */
 function reading(p: number) {
-  return THREE.MathUtils.smootherstep(p, 0, 0.28) * (1 - THREE.MathUtils.smootherstep(p, 0.72, 1));
+  return smootherstep(p, 0, 0.28) * (1 - smootherstep(p, 0.72, 1));
 }
 
 /** Trajectoire de l’olive : elle entre vite, semble flotter à droite du centre pendant la lecture, puis repart. */
 function olivePosition(p: number, out: THREE.Vector3) {
-  const drift = THREE.MathUtils.lerp(1.6, -0.4, (p - 0.25) / 0.5);
-  const enter = 1 - THREE.MathUtils.clamp(p / 0.27, 0, 1);
-  const leave = THREE.MathUtils.clamp((p - 0.73) / 0.27, 0, 1);
-  return out.set(1.2 * reading(p), drift + 4.4 * enter * enter - 5.6 * leave * leave, 0);
+  const drift = lerp(1.6, -0.4, (p - 0.25) / 0.5);
+  const enter = 1 - clamp(p / 0.27, 0, 1);
+  const leave = clamp((p - 0.73) / 0.27, 0, 1);
+  return out.set(ASIDE * reading(p), drift + 4.4 * enter * enter - 5.6 * leave * leave, 0);
 }

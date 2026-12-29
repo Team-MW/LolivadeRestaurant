@@ -15,14 +15,14 @@
   z-index: -1;
   background:
     linear-gradient(transparent 12rem, rgb(214 184 119 / 0.42) 34rem),
-    var(--or) image-set(url("/textures/feuille.avif") type("image/avif"), url("/textures/feuille.webp") type("image/webp")) 50% 0 / clamp(34rem, 62vw, 62rem);
+    var(--or) image-set(url("../../assets/textures/feuille.avif") type("image/avif"), url("../../assets/textures/feuille.webp") type("image/webp")) 50% 0 / clamp(34rem, 62vw, 62rem);
   -webkit-mask:
-    url("/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
-    url("/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
+    url("../../assets/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
+    url("../../assets/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
     linear-gradient(#000 0 0) 50% 50% / 100% calc(100% - 2 * var(--dechirure) + 2px) no-repeat;
   mask:
-    url("/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
-    url("/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
+    url("../../assets/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
+    url("../../assets/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
     linear-gradient(#000 0 0) 50% 50% / 100% calc(100% - 2 * var(--dechirure) + 2px) no-repeat;
 }
 

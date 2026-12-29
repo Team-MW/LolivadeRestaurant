@@ -10,13 +10,13 @@ interface LogoProps {
 
 const accessible = (titre?: string) => (titre ? { role: "img", "aria-label": titre } : { "aria-hidden": true });
 
-function Rameau() {
+function Rameau({ olive = true }: { olive?: boolean }) {
   return (
     <>
       <path d={STEM_PATH} />
       <path d={STALK_PATH} />
       <path fillRule="evenodd" d={LEAF_PATHS.join("")} />
-      <path fillRule="evenodd" d={OLIVE_PATH} />
+      {olive && <path fillRule="evenodd" d={OLIVE_PATH} />}
     </>
   );
 }
@@ -31,10 +31,10 @@ export function Logo({ className, titre }: LogoProps) {
   );
 }
 
-export function Branche({ className, titre }: LogoProps) {
+export function Branche({ className, titre, olive }: LogoProps & { olive?: boolean }) {
   return (
     <svg className={className} viewBox={boite(BRANCH_VIEWBOX)} fill="currentColor" {...accessible(titre)}>
-      <Rameau />
+      <Rameau olive={olive} />
     </svg>
   );
 }

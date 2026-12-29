@@ -6,8 +6,14 @@ import { Flakes, scatter } from "./flakes";
 import { bakeFoil } from "./foil";
 import { createOlive } from "./geometry";
 import { GoldFactory } from "./gold";
+import { LOGO_SCALE } from "./geometry-space";
+import { nextFrame, Pace, TOO_SLOW } from "./pace";
 import { Post } from "./post";
 import { seeded } from "./random";
+import { createGrilladesSet } from "./sets/grillades";
+import { createOlivadeSet } from "./sets/olivade";
+import { createPatesSet } from "./sets/pates";
+import { createPizzaSet } from "./sets/pizza";
 import { FLOOR_Y, SignSet } from "./sets/sign";
 import type { Ambience, CameraPose, Frame, Kit, OlivePose, StageSet } from "./types";
 
@@ -18,7 +24,10 @@ const FOV = 28;
 const SPAN = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 /** Distance verticale entre deux décors. */
 const STEP = 16;
-const INTRO = 2.5;
+/** Durée de la dorure à l’ouverture, en secondes. */
+const INTRO = 2.1;
+/** Au-delà de ce nombre de pixels, l’œil ne voit plus la différence, la carte graphique si. */
+const MAX_PIXELS = 3.2e6;
 
 export const SECTIONS = ["accueil", "olivade", "pizza", "grillades", "pates", "carte", "reserver", "venir", "fin"] as const;
 export type SectionName = (typeof SECTIONS)[number];
@@ -27,11 +36,11 @@ export type Layout = Record<SectionName, { top: number; height: number }>;
 
 /** Les décors traversés par l’olive, dans l’ordre de la page. `side` : où se place le sujet, à l’opposé du texte. */
 const ACTS = [
-  { name: "olivade", side: 0, dust: 0.7, load: () => import("./sets/olivade").then((m) => m.createOlivadeSet) },
-  { name: "pizza", side: 0.2, dust: 0.6, load: () => import("./sets/pizza").then((m) => m.createPizzaSet) },
-  { name: "grillades", side: -0.2, dust: 0.3, load: () => import("./sets/grillades").then((m) => m.createGrilladesSet) },
-  { name: "pates", side: 0.2, dust: 0.6, load: () => import("./sets/pates").then((m) => m.createPatesSet) },
-] as const satisfies readonly { name: SectionName; side: number; dust: number; load: () => Promise<(kit: Kit) => StageSet> }[];
+  { name: "olivade", side: 0, dust: 0.7, create: createOlivadeSet },
+  { name: "pizza", side: 0.2, dust: 0.6, create: createPizzaSet },
+  { name: "grillades", side: -0.2, dust: 0.3, create: createGrilladesSet },
+  { name: "pates", side: 0.2, dust: 0.6, create: createPatesSet },
+] as const satisfies readonly { name: SectionName; side: number; dust: number; create: (kit: Kit) => StageSet }[];
 
 const NIGHT: Ambience = {
   top: new THREE.Color(0.009, 0.0115, 0.026),
@@ -52,8 +61,9 @@ const newOlivePose = (): OlivePose => ({ position: new THREE.Vector3(), rotation
 export interface StageOptions {
   /** Écran de téléphone : moins de matière, moins de pixels. */
   light: boolean;
-  onReady?: () => void;
   onFail?: () => void;
+  /** L’olive vient de se poser sur sa branche, à l’ouverture. */
+  onLanding?: () => void;
   /** Hauteur à l’écran du pied de l’enseigne, en pixels, tant qu’elle est visible : le texte peint dessous la suit. */
   onGround?: (y: number | null) => void;
 }
@@ -84,7 +94,10 @@ export class Stage {
   private viewport = 1;
   private aspect = 1;
   private portrait = 0;
-  private pixelRatio: number;
+  private pixelRatio = 1;
+  /** Part des pixels de l’écran réellement dessinés. */
+  private finesse = 1;
+  private readonly pace: Pace;
 
   private raf = 0;
   private last = 0;
@@ -93,6 +106,10 @@ export class Stage {
   private velocity = 0;
   private fall = 0;
   private introStart = -1;
+  /** Instant où l’olive se pose sur sa branche ; jusque-là, celle du chargement tient son rôle. */
+  private landing = -1;
+  /** Position imposée pendant la répétition, à la place du défilement. */
+  private played: number | null = null;
   private disposed = false;
   private pointerTarget = new THREE.Vector2();
   private pointer = { x: 0, y: 0 };
@@ -100,7 +117,7 @@ export class Stage {
   private guests = 2;
   private landed = false;
   private oliveY = 10;
-  private slow = { frames: 0, total: 0, warmup: 90 };
+  private readonly pixel = new Uint8Array(4);
 
   private readonly shotA = newShot();
   private readonly shotB = newShot();
@@ -116,12 +133,12 @@ export class Stage {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly options: StageOptions) {
     const { light } = options;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, light ? 1.75 : 2);
-    this.renderer.setPixelRatio(this.pixelRatio);
     this.scene.environment = createEnvironment(this.renderer);
     this.gold = new GoldFactory(bakeFoil(this.renderer));
     this.kit = { renderer: this.renderer, gold: this.gold, light };
-    this.post = new Post(this.renderer, 4, light ? 4 : 5);
+    // sur un écran fin, inutile de lisser autant les bords
+    this.pace = new Pace(light || window.devicePixelRatio >= 1.5 ? 1 : 0, (scroll) => this.measure(scroll), () => this.refine());
+    this.post = new Post(this.renderer, this.pace.quality.samples, light ? 4 : 5);
 
     this.sign = new SignSet(this.kit);
     this.sign.guests.onLand = (at) => this.flakes.burst(at, this.time, 7, 0.55);
@@ -140,42 +157,139 @@ export class Stage {
     this.options.onFail?.();
   };
 
-  /** Prépare l’enseigne, lance la dorure, puis construit les décors suivants pendant les temps morts. */
-  async start() {
+  /**
+   * Prépare tout avant l’ouverture : matières, décors, puis une répétition à blanc de chaque tableau.
+   * Rien ne se compile ni ne se charge plus pendant le défilement. `onProgress` va de 0 à 1.
+   * Répond `false` si l’appareil est trop lent, de très loin.
+   */
+  async prepare(onProgress: (part: number) => void): Promise<boolean> {
+    const steps = ACTS.length + 3;
+    let done = 0;
     this.resize();
-    this.scroll = window.scrollY;
-    await this.renderer.compileAsync(this.scene, this.camera);
-    if (this.disposed) return;
-    this.last = performance.now();
-    this.render(1 / 60);
-    const skipIntro = this.layout !== null && this.scroll > this.viewport * 0.6;
-    this.introStart = skipIntro ? -INTRO : this.time + 0.35;
-    if (!skipIntro) this.gatherFlakes();
-    this.options.onReady?.();
-    this.loop(performance.now());
-    for (let i = 0; i < ACTS.length; i++) await this.build(i);
+    const compiling = [this.compile(this.scene)];
+    onProgress(++done / steps);
+    for (let i = 0; i < ACTS.length; i++) {
+      await nextFrame();
+      if (this.disposed) return false;
+      const set = ACTS[i].create(this.kit);
+      set.group.position.y = -STEP * (i + 1);
+      this.scene.add(set.group);
+      this.frame.aspect = this.aspect;
+      set.update(0.5, this.frame);
+      set.group.updateMatrixWorld(true);
+      compiling.push(this.compile(set.group));
+      set.group.visible = false;
+      this.sets[i] = set;
+      onProgress(++done / steps);
+    }
+    await Promise.all(compiling);
+    onProgress(++done / steps);
+    const able = await this.rehearse();
+    onProgress(1);
+    return able;
   }
 
-  private async build(i: number) {
-    const create = await ACTS[i].load();
-    await new Promise<void>((resolve) => ("requestIdleCallback" in window ? requestIdleCallback(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 60)));
-    if (this.disposed) return;
-    const set = create(this.kit);
-    set.group.position.y = -STEP * (i + 1);
-    set.group.visible = false;
-    this.scene.add(set.group);
-    this.frame.aspect = this.aspect;
-    set.update(0.5, this.frame);
-    set.group.visible = true;
-    set.group.updateMatrixWorld(true);
-    await this.renderer.compileAsync(set.group, this.camera, this.scene);
-    if (this.disposed) return set.dispose();
-    set.group.visible = false;
-    this.sets[i] = set;
+  /** Compile les matières pour la cible où elles seront dessinées : pour l’écran, three.js en ferait d’autres, inutiles. */
+  private compile(object: THREE.Object3D) {
+    this.renderer.setRenderTarget(this.post.target);
+    const compiled = this.renderer.compileAsync(object, this.camera, this.scene);
+    this.renderer.setRenderTarget(null);
+    return compiled;
+  }
+
+  /** Joue une image de chaque tableau et de chaque passage derrière le rideau : textures et volumes partent sur la carte graphique. */
+  private async rehearse() {
+    const l = this.layout;
+    if (!l) return false;
+    const v = this.viewport;
+    const stops = [0, v * 0.5];
+    ACTS.forEach((_, i) => {
+      const [start, end] = this.bounds(i);
+      stops.push(start, lerp(start, end, 0.5), lerp(start, end, 0.9));
+    });
+    stops.push(l.reserver.top + l.reserver.height - v, l.venir.top, l.fin.top);
+    this.refine(0.4);
+    // la première image charge tout, la suivante dit à qui l’on a affaire
+    this.draw(0, 1);
+    if (this.draw(0, 1) > TOO_SLOW * 3) return false;
+    for (const stop of stops) {
+      await nextFrame();
+      if (this.disposed) return false;
+      this.play(stop);
+    }
+    this.refine();
+    return true;
+  }
+
+  /** Se règle sur l’appareil, en jouant les deux tableaux les plus chargés. Répond `false` s’il ne peut pas suivre. */
+  async tune() {
+    if (!this.layout) return true;
+    const able = await this.pace.tune([0, lerp(...this.bounds(1), 0.5)]);
+    this.rest();
+    return able;
+  }
+
+  /** Dessine l’image d’une position donnée, sans attendre que la page y soit. */
+  private play(s: number, dt = 1 / 60) {
+    this.played = s;
+    this.render(dt);
+    this.played = null;
+  }
+
+  /** Dessine `count` images d’affilée, jusqu’au bout, et renvoie la durée de chacune en millisecondes. */
+  private draw(s: number, count: number) {
+    if (this.disposed) return 0;
+    const gl = this.renderer.getContext();
+    const start = performance.now();
+    for (let i = 0; i < count; i++) this.play(s, 1e-4);
+    // lire un pixel oblige la carte graphique à finir ce qu’elle a en attente
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+    return (performance.now() - start) / count;
+  }
+
+  /**
+   * Durée réelle d’une image. On garde la meilleure de plusieurs séries : une carte graphique au repos tourne
+   * au ralenti et met un moment à se réveiller.
+   */
+  private measure(s: number) {
+    const start = performance.now();
+    let best = Infinity;
+    do best = Math.min(best, this.draw(s, 3));
+    while (performance.now() - start < 45);
+    return best;
+  }
+
+  /** Applique la qualité retenue pour cet appareil, ou juste une finesse donnée. */
+  private refine(finesse = this.pace.quality.finesse) {
+    this.post.samples = this.pace.quality.samples;
+    this.finesse = finesse;
+    this.resize();
+  }
+
+  /** Efface les traces de la répétition. */
+  private rest() {
+    this.landed = false;
+    this.oliveY = 10;
+    this.fall = this.velocity = 0;
+    this.flakes.clear();
+    this.sign.rest();
+    this.scroll = window.scrollY;
+  }
+
+  /** Lève le rideau. L’olive se pose sur sa branche dans `delay` secondes, et la dorure part de là. */
+  open(delay: number) {
+    this.scroll = window.scrollY;
+    if (this.layout !== null && this.scroll > this.viewport * 0.6) this.introStart = -INTRO;
+    else {
+      this.introStart = this.landing = this.time + delay;
+      this.gatherFlakes(delay);
+    }
+    this.last = performance.now();
+    this.loop(this.last);
   }
 
   /** Les feuilles d’or arrivent sur l’enseigne en même temps que le front de dorure. */
-  private gatherFlakes() {
+  private gatherFlakes(delay: number) {
     const count = this.options.light ? 110 : 260;
     const points = scatter(this.sign.surfaces, count, this.random).filter((p) => p.z > -0.05);
     const arrival = (x: number) => {
@@ -187,7 +301,7 @@ export class Stage {
         if (Stage.introEase(mid) < g) lo = mid;
         else hi = mid;
       }
-      return 0.35 + lo * INTRO;
+      return delay + lo * INTRO;
     };
     this.flakes.gather(points, arrival, this.time);
   }
@@ -231,32 +345,53 @@ export class Stage {
     if (t > 0) this.sign.drop(from.x + this.vector.x * t, from.z + this.vector.z * t, this.time, 0.6);
   }
 
+  /** Place la caméra sur un cadrage au repos. */
+  private aim(index: number) {
+    const { camera, shotA: shot } = this;
+    this.shot(index, 0, shot);
+    camera.position.copy(shot.position);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(shot.target);
+    camera.setViewOffset(this.width, this.height, -shot.shiftX * this.width, -shot.shiftY * this.height, this.width, this.height);
+    camera.updateMatrixWorld();
+    return camera;
+  }
+
   /** Le mot de l’enseigne à l’écran, en pixels : sa largeur, et la hauteur du sol à l’ouverture et au final. */
   wordOnScreen() {
-    const project = (index: number, shot: Shot) => {
-      this.shot(index, 0, shot);
-      const { camera } = this;
-      camera.position.copy(shot.position);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(shot.target);
-      camera.setViewOffset(this.width, this.height, -shot.shiftX * this.width, -shot.shiftY * this.height, this.width, this.height);
-      camera.updateMatrixWorld();
+    const project = (index: number) => {
+      const camera = this.aim(index);
       const left = this.vector.set(-5, 0, 0.1).project(camera).x;
       const right = this.vector.set(5, 0, 0.1).project(camera);
       return { width: ((right.x - left) / 2) * this.width, ground: (0.5 - right.y / 2) * this.height };
     };
-    const open = project(0, this.shotA);
-    return { ...open, groundEnd: project(7, this.shotA).ground };
+    const open = project(0);
+    return { ...open, groundEnd: project(7).ground };
+  }
+
+  /** L’olive sur sa branche à l’ouverture : son centre à l’écran, la taille d’une unité du logo en pixels, son inclinaison. */
+  oliveOnScreen() {
+    const camera = this.aim(0);
+    const depth = -this.vector.copy(this.socket).applyMatrix4(camera.matrixWorldInverse).z;
+    const { x, y } = this.vector.copy(this.socket).project(camera);
+    return {
+      x: (0.5 + x / 2) * this.width,
+      y: (0.5 - y / 2) * this.height,
+      unit: (this.socketScale.x * LOGO_SCALE * this.height) / (SPAN * depth),
+      angle: -this.sign.tilt,
+    };
   }
 
   resize() {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
     this.viewport = window.innerHeight;
-    const same = width === this.width && height === this.height && this.renderer.getPixelRatio() === this.pixelRatio;
-    if (same) return;
+    const finest = Math.min(window.devicePixelRatio || 1, this.options.light ? 1.75 : 2, Math.sqrt(MAX_PIXELS / (width * height)));
+    const pixelRatio = Math.max(Math.min(finest, 0.6), finest * this.finesse);
+    if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return;
     this.width = width;
     this.height = height;
+    this.pixelRatio = pixelRatio;
     this.aspect = width / height;
     this.camera.aspect = this.aspect;
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -310,19 +445,20 @@ export class Stage {
         out.position.set(0, 2.5, 13);
         out.target.set(0, 0, 0);
       }
-      const back = Math.max(1, 1 / (this.aspect * 1.12));
+      // on recule quand la largeur manque : le sujet garde sa place à côté (ou au-dessus) du texte
+      const tall = this.aspect < 1;
+      const back = Math.max(1, tall ? 1 / (this.aspect * 1.12) : 1.6 / this.aspect);
       out.position.sub(out.target).multiplyScalar(back).add(out.target);
       out.position.y -= STEP * i;
       out.target.y -= STEP * i;
-      const tall = this.aspect < 1;
       out.shiftX = tall ? 0 : act.side;
       out.shiftY = tall ? -0.18 : 0;
     } else if (i === 5) {
-      this.frameSign(out, lerp(0.36, -0.1, k), lerp(2.95, 5.6, k), lerp(10.2, 10.8, k), 5.4, lerp(-0.34, -0.12, k), lerp(-0.7, 0.6, k), lerp(0.22, 0, k), lerp(0.02, -0.235, k));
+      this.frameSign(out, lerp(0.36, -0.1, k), lerp(2.95, 5.6, k), lerp(10.2, 10.8, k), lerp(5.4, 21.5, k), lerp(-0.34, -0.12, k), lerp(-0.7, 0.6, k), lerp(0.22, 0, k), lerp(0.02, -0.235, k));
     } else if (i === 6) {
-      this.frameSign(out, lerp(0.5, -0.4, k), lerp(2.5, 5.2, k), lerp(8.7, 8.2, k), 3.8, lerp(0.42, 0.24, k), lerp(-0.5, 0.4, k), lerp(-0.36, 0, k), lerp(0.05, -0.26, k));
+      this.frameSign(out, lerp(0.5, -0.4, k), lerp(2.5, 5.2, k), lerp(8.7, 8.2, k), lerp(3.8, 16, k), lerp(0.42, 0.24, k), lerp(-0.5, 0.4, k), lerp(-0.36, 0, k), lerp(0.05, -0.26, k));
     } else {
-      this.frameSign(out, 0, lerp(1.72, 2.9, k), lerp(11.7, 10.9, k), 6, 0, lerp(0.38, 1.8, k), 0, i === 7 ? lerp(-0.045, -0.03, k) : lerp(0, 0.026, k));
+      this.frameSign(out, 0, lerp(1.72, 2.9, k), lerp(11.7, 10.9, k), 7.3, 0, lerp(0.38, 1.8, k), 0, i === 7 ? lerp(-0.045, -0.03, k) : lerp(0, 0.026, k));
     }
   }
 
@@ -437,45 +573,36 @@ export class Stage {
       }
       this.oliveY = y;
     }
-    sign.olive.visible = attached;
+    if (this.landing >= 0 && this.time >= this.landing) {
+      this.landing = -1;
+      if (attached) {
+        sign.nudge(-4.5);
+        this.flakes.burst(this.socket, this.time, 22, 0.9);
+      }
+      this.options.onLanding?.();
+    }
+    sign.olive.visible = attached && this.landing < 0;
     olive.visible = !attached;
   }
 
   private readonly loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
+    if (!this.pace.due()) return;
     const raw = (now - this.last) / 1000;
     this.last = now;
     if (document.hidden) return;
+    // avant de dessiner : changer de qualité efface la toile
+    if (!this.covered(this.scroll)) this.pace.watch(raw, this.scroll, this.scroll < this.viewport * 0.1);
     this.render(clamp(raw, 1 / 240, 1 / 20));
-    this.watch(raw);
   };
-
-  /** Si l’appareil peine, on rend moins de pixels ; on ne remonte jamais. */
-  private watch(raw: number) {
-    const w = this.slow;
-    if (w.warmup > 0) {
-      w.warmup--;
-      return;
-    }
-    if (raw > 0.25) return;
-    w.total += raw;
-    if (++w.frames < 50) return;
-    const mean = w.total / w.frames;
-    w.frames = w.total = 0;
-    if (mean > 1 / 42 && this.pixelRatio > 0.8) {
-      this.pixelRatio = Math.max(0.8, this.pixelRatio * 0.84);
-      w.warmup = 20;
-      this.resize();
-    }
-  }
 
   private render(dt: number) {
     const { frame, layout } = this;
     this.time += dt;
-    const target = window.scrollY;
+    const target = this.played ?? window.scrollY;
     // reprise directe après un saut (ancre, rechargement), sinon on lisse
     const before = this.scroll;
-    this.scroll = Math.abs(target - before) > this.viewport * 4 ? target : damp(before, target, 16, dt);
+    this.scroll = this.played !== null || Math.abs(target - before) > this.viewport * 4 ? target : damp(before, target, 16, dt);
     this.velocity = damp(this.velocity, clamp((this.scroll - before) / dt / this.viewport, -6, 6), 9, dt);
     if (!layout || this.covered(this.scroll)) return;
 

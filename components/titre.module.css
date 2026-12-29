@@ -25,8 +25,8 @@
 
 .feuille {
   position: relative;
-  -webkit-mask: url("/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
-  mask: url("/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
+  -webkit-mask: url("../assets/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
+  mask: url("../assets/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
 }
 
 .or .fond {

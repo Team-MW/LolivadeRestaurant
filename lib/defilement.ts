@@ -16,7 +16,7 @@ export function allerA(ancre: string) {
   if (lenis) {
     const y = cible.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(cible).scrollMarginTop || "0");
     const ecrans = Math.abs(y - window.scrollY) / window.innerHeight;
-    lenis.scrollTo(y, { duration: Math.min(3.4, 1 + ecrans * 0.2), easing: douceur, onComplete: () => cible.focus({ preventScroll: true }) });
+    lenis.scrollTo(y, { duration: Math.min(3.4, 1 + ecrans * 0.2), easing: douceur, force: true, onComplete: () => cible.focus({ preventScroll: true }) });
   } else {
     cible.scrollIntoView();
     cible.focus({ preventScroll: true });

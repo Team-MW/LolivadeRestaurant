@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Page introuvable" };
 export default function PageIntrouvable() {
   return (
     <main className={styles.page}>
-      <Branche className={styles.branche} />
+      <Branche className={styles.branche} olive={false} />
       <div>
         <h1>Cette page est tombée de la branche.</h1>
         <Link className="bouton" href="/">

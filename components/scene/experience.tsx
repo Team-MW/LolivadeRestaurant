@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import Lenis from "lenis";
+import { useEffect, useRef, useState } from "react";
 import { allerA, utiliserLenis } from "@/lib/defilement";
-import type { Layout, SectionName, Stage } from "@/scene/stage";
+import { type Layout, SECTIONS, type SectionName, Stage } from "@/scene/stage";
 import styles from "./experience.module.css";
+import { OliveRoulante } from "./olive-roulante";
 
 const ETATS = { attente: "attente", prete: "prete", fixe: "fixe" } as const;
 /** L’état de la scène est porté par <html data-scene> : la mise en page s’y adapte en CSS. */
 const etat = (valeur: keyof typeof ETATS) => (document.documentElement.dataset.scene = ETATS[valeur]);
 
-function webgl2() {
+/** Une vraie carte graphique ? Sans elle, le navigateur calculerait chaque image au processeur, au ralenti. */
+function carteGraphique() {
   try {
-    return !!document.createElement("canvas").getContext("webgl2");
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
@@ -19,9 +24,43 @@ function webgl2() {
 
 const INTERACTIF = "a, button, select, input, textarea, label";
 
+/** Le saut de l’olive sur sa branche, en millisecondes. */
+const SAUT = 680;
+/** Au-delà, la page se laisse parcourir même si la scène n’est pas prête… */
+const RETENUE = 4000;
+/** …et au-delà, des images fixes la remplacent. */
+const PATIENCE = 10000;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Attend `ms` de temps à l’écran : un onglet ouvert en arrière-plan ne perd pas patience. */
+async function patienter(ms: number) {
+  let avant = performance.now();
+  for (let reste = ms; reste > 0; ) {
+    await pause(200);
+    const ici = performance.now();
+    if (!document.hidden) reste -= ici - avant;
+    avant = ici;
+  }
+}
+
+/** Attend que l’onglet soit au premier plan. */
+const aLEcran = () =>
+  new Promise<void>((resolve) => {
+    if (!document.hidden) return resolve();
+    const voir = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", voir);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", voir);
+  });
+
 /** La scène 3D derrière la page, le défilement fluide et les ancres. */
 export function Experience() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Un téléphone peut reprendre sa carte graphique à un onglet qui dort : on remonte alors la scène, deux fois au plus. */
+  const [reprise, setReprise] = useState(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -43,19 +82,18 @@ export function Experience() {
       { signal, capture: true },
     );
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !webgl2()) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !carteGraphique()) {
       etat("fixe");
       return () => fin.abort();
     }
 
     let stage: Stage | null = null;
+    let olive: OliveRoulante | null = null;
     let arreterDefilement = () => {};
-    etat("attente");
+    // à la reprise, les images fixes gardent la place jusqu’à ce que la scène revienne
+    etat(reprise ? "fixe" : "attente");
 
     const demarrer = async () => {
-      const [{ Stage, SECTIONS }, { default: Lenis }] = await Promise.all([import("@/scene/stage"), import("lenis")]);
-      if (signal.aborted) return;
-
       const lenis = new Lenis({ autoRaf: true, lerp: 0.095, smoothWheel: true });
       utiliserLenis(lenis);
       arreterDefilement = () => {
@@ -63,13 +101,33 @@ export function Experience() {
         lenis.destroy();
       };
 
+      // en haut de page, le rideau : l’olive roule et la page attend ; ailleurs (ancre, rechargement), le texte se lit déjà
+      const attente = document.querySelector<HTMLElement>("[data-chargement]");
+      const enHaut = () => window.scrollY < window.innerHeight * 0.3;
+      const liberer = () => {
+        racine.removeAttribute("data-attente");
+        lenis.start();
+      };
+      if (attente && !reprise && enHaut()) {
+        olive = new OliveRoulante(attente);
+        racine.toggleAttribute("data-attente", true);
+        lenis.stop();
+        patienter(RETENUE).then(() => signal.aborted || liberer());
+      }
+      // laisse le navigateur peindre l’olive avant de commencer le travail
+      await pause(0);
+      if (signal.aborted) return;
+
       const telephone = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
       const ligne = document.querySelector<HTMLElement>("#accueil [data-ligne]");
       let sol = 0;
       stage = new Stage(canvas, {
         light: telephone,
-        onReady: () => etat("prete"),
-        onFail: () => etat("fixe"),
+        onFail: () => {
+          etat("fixe");
+          if (reprise < 2) aLEcran().then(() => signal.aborted || setReprise(reprise + 1));
+        },
+        onLanding: () => racine.toggleAttribute("data-posee", true),
         onGround: (y) => {
           if (!ligne) return;
           ligne.style.visibility = y === null ? "hidden" : "";
@@ -124,24 +182,47 @@ export function Experience() {
       window.addEventListener("scroll", partir, { signal, passive: true });
       window.addEventListener("convives", (event) => stage?.setGuests((event as CustomEvent<number>).detail), { signal });
 
-      await stage.start();
+      const branche = stage.oliveOnScreen();
+      const fil = branche.x - (attente?.getBoundingClientRect().left ?? 0);
+      const depart = fil * 0.12;
+      const avancer = (part: number) => olive?.rouler(depart + (fil - depart) * part * 0.9, 900);
+      const pret = await Promise.race([stage.prepare(avancer), patienter(PATIENCE).then(() => false)]);
+      await aLEcran();
+      if (signal.aborted) return;
+      // l’olive finit sa course pendant que la scène se règle sur l’appareil
+      const [fluide] = await Promise.all([pret && stage.tune(), olive?.rouler(fil, 520)]);
+      if (signal.aborted) return;
+      if (!fluide) throw new Error("appareil trop lent pour l’animation");
+
+      const saut = olive && enHaut() ? SAUT : 0;
+      if (saut) olive?.bondir(stage.oliveOnScreen(), saut);
+      stage.open(saut / 1000);
+      etat("prete");
+      await pause(saut);
+      if (!signal.aborted) liberer();
     };
 
     demarrer().catch((erreur) => {
-      console.error("La scène 3D n’a pas pu démarrer", erreur);
-      if (!signal.aborted) etat("fixe");
+      if (signal.aborted) return;
+      console.warn("Images fixes à la place de la scène 3D :", erreur);
+      stage?.dispose();
+      stage = null;
+      racine.removeAttribute("data-attente");
+      utiliserLenis(null);
+      arreterDefilement();
+      etat("fixe");
     });
 
     return () => {
       fin.abort();
       arreterDefilement();
+      olive?.arreter();
       stage?.dispose();
-      delete racine.dataset.scene;
-      delete racine.dataset.parti;
+      for (const nom of ["scene", "parti", "attente", "posee"]) delete racine.dataset[nom];
       racine.style.cursor = "";
       for (const variable of ["--mot", "--sol", "--sol-fin"]) racine.style.removeProperty(variable);
     };
-  }, []);
+  }, [reprise]);
 
-  return <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />;
+  return <canvas key={reprise} ref={canvasRef} className={styles.canvas} aria-hidden="true" />;
 }

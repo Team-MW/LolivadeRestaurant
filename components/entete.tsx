@@ -20,7 +20,8 @@ export function Entete({ accueil = false }: { accueil?: boolean }) {
           if (isIntersecting) entete.dataset.sur = (target as HTMLElement).dataset.fond;
         }
       },
-      { rootMargin: "-40px 0px -94% 0px" },
+      // une mince ligne à hauteur du bandeau, quelle que soit la taille de l’écran
+      { rootMargin: "-6% 0px -93% 0px" },
     );
     document.querySelectorAll("[data-fond]").forEach((zone) => observer.observe(zone));
     return () => observer.disconnect();
@@ -28,7 +29,7 @@ export function Entete({ accueil = false }: { accueil?: boolean }) {
 
   const reserver = ouvertureReservation(accueil);
   return (
-    <header ref={ref} className={styles.entete} data-sur={accueil ? "enseigne" : "nuit"}>
+    <header ref={ref} className={`${styles.entete} ${accueil ? "apres-chargement" : ""}`} data-sur={accueil ? "enseigne" : "nuit"}>
       <Link href="/" className={styles.logo} aria-label="L’Olivade, accueil">
         <Logo />
       </Link>

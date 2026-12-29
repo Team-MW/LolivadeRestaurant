@@ -126,8 +126,20 @@ export function leafGeometry(leaf: LeafOutline, options: LeafGeometryOptions = {
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(index);
   fixWinding(geometry);
-  geometry.computeVertexNormals();
+  smoothNormals(geometry);
   return { geometry, pivot };
+}
+
+/** Normales lissées. Aux pointes, un sommet sans surface n’en a pas : il prend celle de son voisin. */
+function smoothNormals(geometry: THREE.BufferGeometry) {
+  geometry.computeVertexNormals();
+  const n = geometry.getAttribute("normal");
+  const missing = (i: number) => i < 0 || i >= n.count || Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) < 0.5;
+  for (let i = 0; i < n.count; i++) {
+    if (!missing(i)) continue;
+    const j = missing(i - 1) ? i + 1 : i - 1;
+    if (!missing(j)) n.setXYZ(i, n.getX(j), n.getY(j), n.getZ(j));
+  }
 }
 
 /** Retourne les triangles si la face avant regarde vers −z. */
@@ -204,7 +216,7 @@ export function twigGeometry(profile: readonly (readonly [number, number, number
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(index);
   fixWinding(geometry);
-  geometry.computeVertexNormals();
+  smoothNormals(geometry);
   return geometry;
 }
 

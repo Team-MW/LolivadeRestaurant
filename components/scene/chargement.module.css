@@ -1,0 +1,85 @@
+.chargement {
+  position: absolute;
+  top: var(--sol);
+  left: 50%;
+  width: var(--mot);
+  height: 0;
+  translate: -50% 0;
+  /* une unité du logo (le mot en fait 1000), à la taille de l’olive qui roule */
+  --u: calc(var(--mot) / 1000 * 0.62);
+  --depart: calc(var(--mot) * 0.05);
+}
+
+.fil,
+.trace {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--or);
+  transition: opacity 0.7s;
+}
+
+.fil {
+  height: 1px;
+  opacity: 0.3;
+}
+
+.trace {
+  height: 2px;
+  transform: scaleX(0.05);
+  transform-origin: 0 50%;
+}
+
+/* Le centre de l’olive est à l’origine : tout le mouvement passe par `transform` */
+.olive {
+  position: absolute;
+  top: calc(var(--u) * -40);
+  left: calc(var(--u) * -43);
+  width: calc(var(--u) * 86);
+  color: var(--or);
+  transform: translate(var(--depart), calc(var(--u) * -30.7)) rotate(-34.4deg);
+  animation: bercer 0.85s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes bercer {
+  from {
+    transform: translate(calc(var(--depart) - var(--u) * 5.6), calc(var(--u) * -31.1)) rotate(-44.7deg);
+  }
+  to {
+    transform: translate(calc(var(--depart) + var(--u) * 5.6), calc(var(--u) * -31.1)) rotate(-24.1deg);
+  }
+}
+
+/* La scène est là : le fil s’efface sous l’enseigne… */
+:global(html[data-scene="prete"]) .fil,
+:global(html[data-scene="prete"]) .trace {
+  opacity: 0;
+}
+
+/* …et l’olive passe le relais à celle de la scène */
+:global(html[data-posee]) .olive {
+  opacity: 0;
+  transition: opacity 0.06s;
+}
+
+:global(html[data-scene="fixe"]) .chargement {
+  display: none;
+}
+
+@media (scripting: none) {
+  .chargement {
+    display: none;
+  }
+}
+
+/* En hauteur, la branche est plus grande : son olive aussi */
+@media (max-aspect-ratio: 1/1) {
+  .chargement {
+    --u: calc(var(--mot) / 1000 * 1.2);
+    --depart: calc(var(--mot) * 0.08);
+  }
+
+  .trace {
+    transform: scaleX(0.08);
+  }
+}

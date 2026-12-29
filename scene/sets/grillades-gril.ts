@@ -3,6 +3,9 @@ import type { Kit } from "../types";
 import type { EmberLight } from "./grillades-lumiere";
 import { stitch, TAU } from "./grillades-outils";
 
+/** Répétition de la feuille d’or ; le tour du cercle en compte un nombre entier, sans raccord visible. */
+const REPEAT = 0.5;
+
 export interface GrillOptions {
   /** Hauteur de l’axe des barreaux. */
   y: number;
@@ -36,7 +39,7 @@ export class Grill {
       for (let i = 0; i <= steps; i++) {
         const { x, z, tx, tz } = path(i / steps);
         for (let k = 0; k <= segments; k++) {
-          const a = -(k / segments) * TAU;
+          const a = -(k / segments + 0.25) * TAU;
           const c = Math.cos(a), s = Math.sin(a);
           const nx = -tz * c, nz = tx * c;
           positions.push(x + nx * r, height + s * r, z + nz * r);
@@ -63,7 +66,7 @@ export class Grill {
     for (const offset of [-radius * 0.56, radius * 0.56]) straight(across, along, offset, y - bar - 0.05, bar * 0.8, kit.light ? 8 : 16);
     rod(
       (t) => ({ x: Math.cos(t * TAU) * radius, z: Math.sin(t * TAU) * radius, tx: -Math.sin(t * TAU), tz: Math.cos(t * TAU) }),
-      y - 0.02, bar * 1.55, kit.light ? 84 : 168, TAU * radius,
+      y - 0.02, bar * 1.42, kit.light ? 84 : 168, Math.round(TAU * radius * REPEAT) / REPEAT,
     );
 
     const geometry = new THREE.BufferGeometry();
@@ -74,8 +77,9 @@ export class Grill {
     geometry.setAttribute("aOcc", new THREE.Float32BufferAttribute(new Array((positions.length / 3) * 2).fill(1), 2));
     geometry.setIndex(index);
 
-    const material = light.lit(kit.gold.make({ color: 0xb98740, roughness: 0.2, relief: 0.22, repeat: 0.5 }), {
+    const material = light.lit(kit.gold.make({ color: 0xb07c36, roughness: 0.15, relief: 0.16, repeat: REPEAT }), {
       name: "gril",
+      cold: 0.25,
       uniforms: { uCover: this.cover },
       vertexPars: "attribute float aUnder;\nuniform float uCover;",
       vertexMain: "vOcc.x = 1. - aUnder * uCover * .94;",

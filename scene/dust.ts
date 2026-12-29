@@ -21,7 +21,8 @@ void main(){
   float fade = smoothstep(1., .72, max(q.x, max(q.y, q.z))) * smoothstep(1.2, 3.4, dist);
   float glint = .18 + pow(.5 + .5 * sin(uTime * (.7 + 2.4 * fract(k * 17.3)) + k * 160.), 8.);
 
-  float size = mix(.005, .021, pow(fract(k * 31.7), 4.));
+  // un grain tout proche ne devient pas une pastille
+  float size = min(mix(.005, .021, pow(fract(k * 31.7), 4.)), dist * .0024);
   float seen = max(size, dist * uPixel * .9);
   float trail = min(abs(uFall) * .022, 1.4) * (.4 + .6 * fract(k * 7.1));
   vLight = fade * glint * min(1., (size * size) / (seen * seen)) * mix(1., .30, clamp(trail * 2., 0., 1.));

@@ -10,7 +10,8 @@ varying vec2 vUv;
 uniform sampler2D tMap;
 uniform vec2 uTexel;
 uniform float uFirst;
-vec3 tap(vec2 o){ return min(texture2D(tMap, vUv + o * uTexel).rgb, vec3(24.)); }
+// le lissage des bords extrapole parfois une lumière négative : sans borne, elle ferait un éclair blanc
+vec3 tap(vec2 o){ return clamp(texture2D(tMap, vUv + o * uTexel).rgb, vec3(0.), vec3(24.)); }
 vec3 karis(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); }
 void main(){
   vec3 a = tap(vec2(-2,2)), b = tap(vec2(0,2)), c = tap(vec2(2,2));
@@ -56,7 +57,7 @@ vec3 aces(vec3 c){
 }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main(){
-  vec3 c = texture2D(tMap, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
+  vec3 c = max(texture2D(tMap, vUv).rgb, 0.) + texture2D(tBloom, vUv).rgb * uBloom;
   vec2 q = (vUv - .5) * vec2(min(uAspect, 1.4), 1.);
   c *= 1. - uVignette * smoothstep(.35, 1.05, length(q));
   c *= 1. - uShadeAmount * smoothstep(1., .3, length((vUv - uShade.xy) / uShade.zw));
@@ -104,6 +105,22 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outMat);
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
+  }
+
+  /** Là où la scène est dessinée avant étalonnage. */
+  get target() {
+    return this.main;
+  }
+
+  /** Échantillons par pixel pour lisser les bords : la moitié du coût d’une image. */
+  get samples() {
+    return this.main.samples;
+  }
+
+  set samples(count: number) {
+    if (count === this.main.samples) return;
+    this.main.samples = count;
+    this.main.dispose();
   }
 
   resize(width: number, height: number) {

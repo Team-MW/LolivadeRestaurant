@@ -82,15 +82,19 @@ vec2 cells(vec3 p){
 
 const LUMP_SURFACE = /* glsl */ `
 vec3 lp = vLocal * vLump.z * 4.2 + vLump.x * 23.;
+// au bord du lit, le feu s’éteint : les derniers morceaux se perdent dans la nuit
+float shore = 1. - smoothstep(.58, 1.02, length(vSet.xz - uBed.xz) / uBed.w);
 float ash = fbm(lp * 2.1);
 float fine = fbm(lp * 6.3 + 9.);
 // les fissures ne courent pas partout : elles s’ouvrent là où la croûte a cédé
-vec2 cell = cells(lp + (ash - .5) * 1.5);
-float yield = smoothstep(.40, .62, fbm(lp * .9 + 40.));
-float crack = (1. - smoothstep(.0, .05 + .07 * yield, cell.y - cell.x + (fine - .5) * .06)) * yield;
+float yield = smoothstep(.40, .62, fbm(lp * .9 + 40.)), crack = 0.;
+if (yield > 0.) {
+  vec2 cell = cells(lp + (ash - .5) * 1.5);
+  crack = (1. - smoothstep(.0, .05 + .07 * yield, cell.y - cell.x + (fine - .5) * .06)) * yield;
+}
 float worn = smoothstep(.30, .60, vEdge + (fine - .5) * .5);
 // cendre dorée sur les arêtes, charbon noir ailleurs
-diffuseColor.rgb = mix(vec3(.010, .007, .006), vec3(.34, .20, .075), worn * .55 + smoothstep(.52, .78, ash) * .22);
+diffuseColor.rgb = mix(vec3(.010, .007, .006), vec3(.34, .20, .075), worn * .55 + smoothstep(.52, .78, ash) * .22) * (.16 + .84 * shore);
 roughnessFactor = mix(.62, .38, worn);`;
 
 const LUMP_EMISSION = /* glsl */ `
@@ -102,10 +106,13 @@ const LUMP_EMISSION = /* glsl */ `
   float deep = 1. - smoothstep(-.30, .02, vSet.y - vLump.w);
   float open = 1. - smoothstep(-.55, .60, up.y);
   float glow = deep * .58 + open * .72;
-  glow *= .35 + 1.15 * smoothstep(.30, .70, fine * .55 + ash * .55);
-  float t = vLump.y * (.62 + .38 * breath) * (glow + crack * .62);
+  // là où l’olive passe, l’air ravive les fissures et le dessous ; la croûte, elle, reste sombre
+  float stirred = exp(-pow((vSet.y - uOlive.y) * .8, 2.)) * (1. - smoothstep(.25, 1.35, length(vSet.xz - uOlive.xz)));
+  glow *= .35 + 1.15 * smoothstep(.30 + .10 * stirred, .70, mix(fine, ash, .5 + .35 * stirred) * 1.1);
+  float t = vLump.y * (.24 + .76 * max(shore, stirred)) * (.62 + .38 * breath) * (glow + crack * (.62 + .5 * stirred));
+  t += stirred * .28 * open;
   t = min(t, .98) * (.62 + .38 * uHeat);
-  totalEmissiveRadiance += incandescence(t) * (.35 + .65 * uHeat) * (1. - .45 * worn);
+  totalEmissiveRadiance += incandescence(t) * (.35 + .65 * uHeat + stirred * .8) * (1. - .45 * worn);
 }`;
 
 export interface EmberOptions {
@@ -120,7 +127,7 @@ export class Embers {
   private readonly geometries: THREE.BufferGeometry[] = [];
 
   constructor(kit: Kit, light: EmberLight, { bed }: EmberOptions) {
-    const random = seeded(71);
+    const random = seeded(29);
     const material = light.lit(kit.gold.make({ color: 0x2c1d14, roughness: 0.42, relief: 0.6, repeat: 0.9 }), {
       name: "charbon",
       panel: 0.5,
@@ -149,11 +156,14 @@ export class Embers {
       lumps[i % variants].push({ matrix: new THREE.Matrix4().compose(position, quaternion, scale), data: [random(), heat, size, top] });
     }
     lumps.forEach((list, v) => {
+      // les morceaux proches d’abord, et tous après la viande et le gril : rien de ce qui est caché n’est calculé
+      list.sort((a, b) => b.matrix.elements[14] - a.matrix.elements[14]);
       const geometry = lumpGeometry(11 + v * 17, kit.light ? 2 : 3);
       geometry.setAttribute("aLump", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((l) => l.data)), 4));
       const mesh = new THREE.InstancedMesh(geometry, material, list.length);
       list.forEach((l, i) => mesh.setMatrixAt(i, l.matrix));
       mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
       this.geometries.push(geometry);
       this.group.add(mesh);
     });
@@ -176,7 +186,7 @@ export class Embers {
         void main(){
           float r = length(vP);
           float n = fbm(vec3(vL.xz * 1.8, uTime * .10));
-          float t = (1. - smoothstep(.25, 1., r + (n - .5) * .5)) * (.30 + .75 * n);
+          float t = (1. - smoothstep(.20, .82, r + (n - .5) * .45)) * (.30 + .75 * n);
           float hole = exp(-pow((vL.y - uOlive.y) * 1.2, 2.)) * (1. - smoothstep(.25, .8, distance(vL.xz, uOlive.xz)));
           gl_FragColor = vec4(incandescence(t) * uHeat * .55 * (1. - hole), 1.);
           #include <tonemapping_fragment>
