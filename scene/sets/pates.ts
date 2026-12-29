@@ -37,7 +37,8 @@ export function createPatesSet(kit: Kit): StageSet {
 
   const etat: EtatRubans = { uTheta: { value: 0 }, uTemps: { value: 0 }, uRelache: { value: 0 }, uForme: { value: 1 }, uVersNid: { value: new THREE.Matrix3() } };
   const axe = new THREE.Group();
-  axe.rotation.z = -0.15;
+  axe.rotation.set(-0.07, 0, -0.15);
+  axe.position.y = 0.16;
   const fourchette = new THREE.Mesh(fourchetteG, kit.gold.make({ alloy: "jaune", roughness: 0.16, relief: 0.2, repeat: 0.3 }));
   const nid = new THREE.Mesh(rubans.geometry, matiereRubans(kit.gold, rubans, etat));
   nid.frustumCulled = false;
@@ -47,6 +48,7 @@ export function createPatesSet(kit: Kit): StageSet {
     etat.uVersNid.value.setFromMatrix4(versVue).transpose();
   };
   axe.add(fourchette, nid);
+  axe.updateMatrix();
   group.add(axe);
 
   return {
@@ -67,8 +69,8 @@ export function createPatesSet(kit: Kit): StageSet {
       const a = THREE.MathUtils.degToRad(CREUX.angle) + rotation(p) - TOURS_POSE * TAU;
       const lat = THREE.MathUtils.degToRad(CREUX.lat);
       const r = CREUX.rayon * Math.cos(lat);
-      out.position.set(r * Math.sin(a), NID.centre + NID.haut * Math.sin(lat), r * Math.cos(a)).applyEuler(axe.rotation);
-      out.rotation.set(0, a, -0.15);
+      out.position.set(r * Math.sin(a), NID.centre + NID.haut * Math.sin(lat), r * Math.cos(a)).applyMatrix4(axe.matrix);
+      out.rotation.set(0.35, a + 2.6, 0.5);
       out.scale = CREUX.echelle;
     },
     dispose() {

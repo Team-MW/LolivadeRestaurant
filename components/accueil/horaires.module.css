@@ -8,18 +8,30 @@
   font: 700 1.1875rem / 1.4 var(--sans);
 }
 
+.horaires dl {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: 1.25em;
+}
+
 .horaires dl > div {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: 0.22rem 0;
 }
 
 .horaires dd {
-  display: flex;
-  gap: 1.35em;
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
   font-variant-numeric: lining-nums tabular-nums;
+  text-align: right;
   white-space: nowrap;
+}
+
+.horaires .ferme {
+  grid-column: 1 / -1;
 }
 
 .horaires [data-jour] {

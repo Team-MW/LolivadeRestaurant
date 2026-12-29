@@ -16,7 +16,7 @@ export function Horaires() {
         {restaurant.horaires.map(({ jour, services }, i) => (
           <div key={jour} data-jour={i === aujourdhui ? "" : undefined}>
             <dt>{jour}</dt>
-            <dd>{services.length === 0 ? "fermé" : services.map((service) => <span key={service[0]}>{lireService(service)}</span>)}</dd>
+            <dd>{services.length === 0 ? <span className={styles.ferme}>fermé</span> : services.map((service) => <span key={service[0]}>{lireService(service)}</span>)}</dd>
           </div>
         ))}
       </dl>

@@ -212,14 +212,17 @@
 .venir {
   position: relative;
   display: grid;
-  align-items: center;
+  align-items: start;
   min-height: 130svh;
-  padding: 6rem var(--marge);
+  padding: 0 var(--marge);
 }
 
 .venir .texte {
   justify-self: end;
+  align-content: center;
   width: min(48vw, 50rem);
+  min-height: 100svh;
+  padding-block: 7rem 3rem;
   gap: 2.5rem;
   --titre-max: 11rem;
 }
@@ -332,6 +335,8 @@
 
   .venir .texte {
     position: relative;
+    min-height: 0;
+    padding: 0;
     gap: 1.75rem;
     --titre-max: 6rem;
   }
@@ -346,9 +351,16 @@
   }
 }
 
-@media (max-width: 560px) {
+/* Peu de largeur : les horaires passent sous l’adresse et le téléphone */
+@media (max-width: 1200px) and (min-aspect-ratio: 1/1), (max-width: 560px) {
   .infos {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1200px) and (min-aspect-ratio: 1/1) {
+  .coordonnees {
+    grid-template-columns: 1fr 1fr;
   }
 }
 

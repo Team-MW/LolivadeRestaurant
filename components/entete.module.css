@@ -19,9 +19,9 @@
 .entete::before {
   content: "";
   position: absolute;
-  inset: 0 0 -2.5rem;
+  inset: 0 0 -2rem;
   z-index: -1;
-  background: linear-gradient(var(--laque) 35%, transparent);
+  background: linear-gradient(var(--laque) 45%, rgb(6 8 20 / 0.72) 72%, transparent);
   opacity: 0;
   transition: opacity 0.35s;
 }
@@ -38,7 +38,7 @@
 }
 
 .entete[data-sur="nuit"]::before {
-  opacity: 0.85;
+  opacity: 0.94;
 }
 
 .entete[data-sur="or"]::after {

@@ -46,7 +46,7 @@ export const NID = { centre: -0.74, largeur: 1.46, profondeur: 1.34, haut: 1.24,
 const DENTS = { largeur: 0.64, profondeur: 0.27 };
 
 /** L’olive dans son creux, en repère de la fourchette à la pose. */
-export const CREUX = { angle: -11, lat: 9, rayon: 1.36, echelle: 1.12 };
+export const CREUX = { angle: -17, lat: 27, rayon: 1.42, echelle: 1.12 };
 
 /** Quatre fleuves de rubans : haut gauche, gauche, haut droite, droite. */
 const HG: Direction = [-0.62, 0.78, 0.05];
@@ -65,16 +65,15 @@ const MECHES: Meche[] = [
   { contact: -30, debut: 0.85, tours: 1.5, lat: [30, 62], pente: 9, sommet: 105, brins: 4, vers: HG, virage: 2.8, bouts: [0] },
   { contact: 190, debut: 0.95, tours: 1.5, lat: [-40, -58], pente: 10, sommet: 90, brins: 4, vers: D, virage: 4, bouts: [0] },
   { contact: -45, debut: 1.05, tours: 1.5, lat: [-5, -18], pente: 14, sommet: 120, brins: 4, vers: G, virage: 4.5, bouts: [0] },
-  { contact: 185, debut: 1.15, tours: 1.6, lat: [56, 50], pente: 11, sommet: 100, brins: 4, vers: HD, virage: 2.6, bouts: [0], etage: 0.03 },
-  { contact: 175, debut: 1.2, tours: 1.6, lat: [28, 24], pente: 16, sommet: 70, brins: 4, vers: HD, virage: 3, bouts: [0] },
-  { contact: 160, debut: 1.25, tours: 1.6, lat: [-6, -2], pente: 19, sommet: 115, brins: 4, vers: D, virage: 3.4, bouts: [0], etage: 0.04 },
-  { contact: 135, debut: 1.3, tours: 1.6, lat: [-30, -26], pente: 17, sommet: 60, brins: 4, vers: D, virage: 4, bouts: [1.9, 1.5, 1.75, 1.2] },
-  { contact: 145, debut: 1.34, tours: 1.58, lat: [-52, -50], pente: 12, sommet: 100, brins: 4, vers: D, virage: 4, bouts: [0, 1.1, 0.8], etage: 0.04 },
-  { contact: -40, debut: 1.36, tours: 1.52, lat: [50, 54], pente: 13, sommet: 110, brins: 4, vers: HG, virage: 2.8, bouts: [0] },
-  { contact: -60, debut: 1.38, tours: 1.53, lat: [-52, -54], pente: 13, sommet: 80, brins: 4, vers: G, virage: 4.5, bouts: [0, 1.2, 0.9] },
-  { contact: -55, debut: 1.4, tours: 1.52, lat: [30, 27], pente: 17, sommet: 75, brins: 4, vers: HG, virage: 3, bouts: [0], etage: 0.05 },
-  { contact: -65, debut: 1.42, tours: 1.52, lat: [-24, -27], pente: 20, sommet: 105, brins: 4, vers: G, virage: 4, bouts: [2.3, 1.9, 2.1, 1.6], etage: 0.05 },
-  { contact: -50, debut: 1.44, tours: 1.5, lat: [6, 7], pente: 19, sommet: 100, brins: 2, vers: G, virage: 4.2, bouts: [1.5, 1.8], etage: 0.03, tient: true },
+  { contact: 185, debut: 1.15, tours: 1.6, lat: [58, 54], pente: 9, sommet: 20, brins: 4, vers: HD, virage: 2.6, bouts: [0], etage: 0.03 },
+  { contact: 175, debut: 1.2, tours: 1.6, lat: [30, 24], pente: 12, sommet: -30, brins: 4, vers: HD, virage: 3, bouts: [0] },
+  { contact: 160, debut: 1.25, tours: 1.6, lat: [2, -2], pente: 13, sommet: -60, brins: 4, vers: D, virage: 3.4, bouts: [0], etage: 0.04 },
+  { contact: 135, debut: 1.3, tours: 1.6, lat: [-26, -24], pente: 13, sommet: -40, brins: 4, vers: D, virage: 4, bouts: [1.7, 1.4, 1.55, 1.2] },
+  { contact: 145, debut: 1.34, tours: 1.58, lat: [-50, -48], pente: 10, sommet: 10, brins: 4, vers: D, virage: 4, bouts: [0, 0.9, 0.6], etage: 0.04 },
+  { contact: -40, debut: 1.36, tours: 1.52, lat: [52, 55], pente: 17, sommet: 105, brins: 3, vers: HG, virage: 2.8, bouts: [0] },
+  { contact: -60, debut: 1.38, tours: 1.53, lat: [-47, -50], pente: 17, sommet: 85, brins: 3, vers: G, virage: 4.5, bouts: [0, 0.8] },
+  { contact: -65, debut: 1.42, tours: 1.52, lat: [-20, -23], pente: 24, sommet: 100, brins: 4, vers: G, virage: 4, bouts: [1.9, 1.5, 1.75, 1.3], etage: 0.05 },
+  { contact: -50, debut: 1.44, tours: 1.5, lat: [21, 21], pente: 22, sommet: 95, brins: 3, vers: HG, virage: 3, bouts: [1.2, 1.5, 0.9], etage: 0.03, tient: true },
 ];
 
 const PREMIER = Math.min(...MECHES.map((m) => m.debut));
@@ -127,9 +126,9 @@ interface Trace {
 }
 
 /** Partie enroulée d’un brin, telle qu’on la voit à la pose. */
-function enrouler(meche: Meche, debut: number, tours: number, cote: number, pas: number, fin: number, pendant: boolean, rand: () => number): Trace {
+function enrouler(meche: Meche, debut: number, tours: number, cote: number, pas: number, fin: number, pendant: boolean, allure: number, rand: () => number): Trace {
   const contact = degToRad(meche.contact);
-  const jeu = Array.from({ length: 6 }, () => rand() * TAU);
+  const jeu = Array.from({ length: 5 }, () => rand() * TAU);
   const pente = degToRad(meche.pente), sommet = degToRad(meche.sommet);
   const olive = degToRad(CREUX.angle), latOlive = degToRad(CREUX.lat);
   const arc = 1.36; // rayon moyen du méridien : convertit des longueurs en latitudes
@@ -174,11 +173,12 @@ function enrouler(meche: Meche, debut: number, tours: number, cote: number, pas:
     if (n.x * p.x + n.z * p.z + n.y * (p.y - NID.centre) < 0) n.negate();
     // chaque brin vit sa vie : il se soulève, se vrille, et recouvre un peu son voisin
     const rentre = pendant ? 0 : 0.12 * smoothstep(k, 0.92, 1);
-    const souleve = 0.014 * cote + (meche.etage ?? 0) + 0.05 * q * Math.max(0, Math.sin(a * 1.3 + jeu[3])) ** 2 + bosse - rentre;
-    p.addScaledVector(n, souleve);
-    const vrille = 0.13 + 0.15 * Math.sin(a * 1.4 + jeu[4]) + 0.07 * Math.sin(a * 3.1 + jeu[5]);
+    const boucle = 0.13 * Math.max(0, Math.sin(a * 0.9 + allure)) ** 2 + 0.03 * Math.max(0, Math.sin(a * 1.3 + jeu[3])) ** 2;
+    p.addScaledVector(n, 0.02 * cote + (meche.etage ?? 0) + q * boucle + bosse - rentre);
+    // la mèche tourne sur elle-même à l’unisson, comme les lames d’un store : c’est là que la soie apparaît
+    const vrille = 0.26 + 0.42 * Math.sin(a * 1.25 + allure * 1.7) + 0.1 * Math.sin(a * 2.3 + jeu[4]) + 0.5 * Math.max(0, -Math.sin(lat));
     points.push(p);
-    normales.push(n.clone().applyAxisAngle(w.normalize(), vrille));
+    normales.push(n.clone().applyAxisAngle(w.normalize(), -vrille));
   }
   return { points, normales };
 }
@@ -198,7 +198,7 @@ function laisserPendre({ points, normales }: Trace, longueur: number, nombre: nu
   for (let i = 1; i <= nombre; i++) {
     const u = i * pas;
     const chute = smoothstep(u, 0, 0.8 + 0.25 * ecart);
-    const frise = smoothstep(u, longueur - 0.85, longueur - 0.1) * smoothstep(longueur, 0.8, 1.3);
+    const frise = smoothstep(u, longueur - 0.85, longueur - 0.1) * smoothstep(longueur, 1.1, 1.5);
     const pente = lerp(lerp(elan, -1.34 + 0.24 * Math.sin(u * 2.9 + allure + ecart), chute), -0.32, frise);
     cap += pas * (sens * frise * (6.2 + ecart) + 1.1 * Math.sin(u * 2.3 + allure) * chute + 0.5 * ecart * chute);
     p.addScaledVector(dir.set(Math.cos(pente) * Math.cos(cap), Math.sin(pente), Math.cos(pente) * Math.sin(cap)), pas);
@@ -324,13 +324,13 @@ export function createRubans(leger: boolean): Rubans {
     for (let j = 0; j < brins; j++, rang--) {
       const cote = j - (brins - 1) / 2;
       const largeur = (0.185 + 0.035 * rand()) * (leger ? 1.35 : 1);
-      const pas = largeur * (0.8 + 0.12 * rand());
+      const pas = largeur * (0.86 + 0.12 * rand());
       const debut = (meche.debut + 0.05 * (rand() - 0.5)) * TAU;
       const tours = (meche.tours + 0.14 * (rand() - 0.5)) * TAU;
       const bout = meche.bouts[j % meche.bouts.length] * (0.85 + 0.3 * rand());
       const fin = Math.round((1 - bout / (bout + tours * 1.2)) * (anneaux - 1));
 
-      const trace = enrouler(meche, debut, tours, cote, pas, fin, bout > 0, rand);
+      const trace = enrouler(meche, debut, tours, cote, pas, fin, bout > 0, graine, rand);
       laisserPendre(trace, bout, anneaux - 1 - fin, graine, cote * 0.5 + 0.4 * (rand() - 0.5));
       traces.push({ trace, demi: largeur / 2, fin });
 

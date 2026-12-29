@@ -85,7 +85,7 @@ export function createPizzaSet(kit: Kit): StageSet {
       const glide = 1 - (1 - (t * t) / (t + 0.05)) ** 2.4;
       holder.quaternion.setFromAxisAngle(hinge, 0.34 * ease(Math.min(1, t * 1.5)));
       arm.copy(outward).multiplyScalar(PIVOT).applyQuaternion(holder.quaternion);
-      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + 0.94 * glide).sub(arm);
+      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + 0.84 * glide).sub(arm);
       holder.position.y += lift * ease(t);
       holder.updateMatrix();
     }
@@ -122,7 +122,7 @@ export function createPizzaSet(kit: Kit): StageSet {
 
       // la lumière se promène lentement sur l’or, même quand rien d’autre ne bouge
       studio.uSway.value = frame.pointer.x * 0.5 + Math.sin(frame.time * 0.33) * 0.1;
-      turn = (p - 0.55) * 1.5 + Math.sin(frame.time * 0.17) * 0.035;
+      turn = (p - 0.42) * 1.5 + Math.sin(frame.time * 0.17) * 0.035;
       group.rotation.y = turn;
 
       openSlices(p);
@@ -133,13 +133,13 @@ export function createPizzaSet(kit: Kit): StageSet {
       const hold = Math.sin(clamp(p, 0, 1) * Math.PI);
       const elevation = lerp(0.6, 0.69, hold);
       const azimuth = (p - 0.5) * 0.22;
-      const distance = 13.2 + 1.1 * ease(ramp(0.72, 1, p));
-      out.target.set(0, 0.02, 0);
-      out.position.set(
-        Math.sin(azimuth) * Math.cos(elevation) * distance,
-        Math.sin(elevation) * distance,
-        Math.cos(azimuth) * Math.cos(elevation) * distance,
-      );
+      const distance = 13.2 + 1.2 * ease(ramp(0.72, 0.95, p));
+      // visée un peu en avant du centre : la perspective grossit le bord proche
+      out.target.set(0, -0.08, 0.2);
+      out.position
+        .set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation))
+        .multiplyScalar(distance)
+        .add(out.target);
     },
 
     olive(p, out) {

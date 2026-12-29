@@ -138,14 +138,14 @@ void dressTop() {
 
   // --- pâte crue : un or satiné, à peine marqué par les doigts
   skinTint = mix(uJaune, uClair, .5 + broad.x * .5);
-  skinSatin = .42;
-  skinFoil = .4;
+  skinSatin = .40;
+  skinFoil = .2;
   skinFold = 1.;
   skinShade = 1.;
   skinCream = 0.;
   skinGloss = 0.;
   skinBounce = 1. - smoothstep(.35, .62, vZone.x);
-  skinSlope = broad.yz * .045 + middle.yz * .012;
+  skinSlope = c * -.05 + broad.yz * .022 + middle.yz * .006;
 
   // --- croûte : dorée au sommet, tigrée sur les bulles
   float bake = smoothstep(.75, 1.7, vBehind);

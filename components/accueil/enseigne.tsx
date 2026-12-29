@@ -17,7 +17,7 @@ export function Enseigne() {
   return (
     <section id="accueil" className={styles.accueil} data-fond="enseigne">
       <div className={styles.devanture}>
-        <Decor nom="enseigne" urgent />
+        <Decor nom="enseigne" />
         <h1 className={styles.enseigne}>
           <Logo titre={restaurant.nom} />
         </h1>

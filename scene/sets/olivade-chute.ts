@@ -12,8 +12,6 @@ export function createWeather(ambience: Ambience) {
     uRush: { value: 0 },
     uPointer: { value: new THREE.Vector2() },
     uOlive: { value: new THREE.Vector3() },
-    /** Distance caméra–olive, et pente de l’axe de visée. */
-    uLens: { value: new THREE.Vector2(13, 0.15) },
     /** Zone calme derrière le texte, en coordonnées d’écran : centre, demi-axes. */
     uCalm: { value: new THREE.Vector4(0, 0, 0.55, 0.5) },
     // la nuit du fond : une feuille dans l’ombre s’y dissout au lieu de s’y découper
@@ -30,10 +28,11 @@ export type Weather = ReturnType<typeof createWeather>;
  */
 const FALL_GLSL = /* glsl */ `
 #define TAU 6.2831853
+#define SLOPE .154 // pente de l’axe de visée : la caméra regarde l’olive d’un peu plus haut
 attribute vec4 aPlace; // colonne (−1..1), départ (0..1), profondeur (1 = plan de l’olive), taille
 attribute vec4 aSeed;
 uniform float uTime, uP, uRush;
-uniform vec2 uPointer, uLens;
+uniform vec2 uPointer;
 uniform vec3 uOlive, uTop, uBottom, uGlow;
 uniform vec4 uCalm;
 
@@ -61,11 +60,12 @@ Fall fall(float weight){
   Fall f;
   vec4 s = aSeed, r = fract(aSeed.wxyz * 43.71 + .137);
   float leaf = 1. - weight, close = step(aPlace.z, .6);
-  float depth = uLens.x * aPlace.z;
+  float lens = cameraPosition.z - modelMatrix[3].z; // recul réel de la caméra
+  float depth = lens * aPlace.z;
   vec2 field = depth / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
   vec2 axis = vec2(projectionMatrix[2][0], projectionMatrix[2][1]) * field;
-  vec3 at = vec3(axis.x + aPlace.x * field.x, axis.y, uLens.x - depth);
-  at.y += at.z * uLens.y;
+  vec3 at = vec3(axis.x + aPlace.x * field.x, axis.y, lens - depth);
+  at.y += at.z * SLOPE;
 
   // la chute tourne en boucle ; le défilement nous fait rattraper les feuilles, qui remontent alors dans le cadre
   float span = field.y * 2.5 + 1.4;
@@ -82,7 +82,7 @@ Fall fall(float weight){
 
   // l’olive ouvre la pluie : les feuilles la contournent, et le couloir de son sillage reste libre au-dessus d’elle.
   // (l’écart se mesure sur la colonne, sans le balancement : une feuille ne change jamais de côté)
-  vec2 off = (at.xy - mix(vec2(0., uLens.x * uLens.y), uOlive.xy, aPlace.z)) / aPlace.z;
+  vec2 off = (at.xy - mix(vec2(0., lens * SLOPE), uOlive.xy, aPlace.z)) / aPlace.z;
   float berth = .6 * smoothstep(-1.6, .2, off.y) + (.5 + .5 * aPlace.w) * exp(-off.y * off.y * .7);
   at.x += (off.x < 0. ? -1. : 1.) * berth * exp(-off.x * off.x * .6) * aPlace.z;
 
@@ -170,7 +170,9 @@ export function fallingLeaf(material: THREE.MeshPhysicalMaterial, weather: Weath
       float arch = (aSeed.z - .35) * .46;
       mat3 twist = aboutY((aSeed.w - .5) * 1.1 * position.y);
       objectNormal.y -= 2. * arch * position.y * objectNormal.z;
-      objectNormal = f.turn * twist * objectNormal;`,
+      objectNormal = f.turn * twist * objectNormal;
+      // d’une feuille à l’autre, l’alliage varie à peine : or rose, or vert
+      vColor.rgb *= mix(vec3(1.05, .95, .84), vec3(.97, 1.02, .96), fract(aSeed.x * 7.3));`,
     position: /* glsl */ `
       transformed.z += arch * position.y * position.y;
       transformed = f.turn * twist * transformed * f.size;
