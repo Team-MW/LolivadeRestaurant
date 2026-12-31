@@ -1,71 +1,124 @@
+/* Le voile de lumière est bien plus large que l’écran : sans cette coupe, un téléphone dézoomerait toute la page */
 .chargement {
   position: absolute;
-  top: var(--sol);
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/*
+ * Le dessin fait 1080 unités de large sur 1070 de haut, dont 1000 pour le mot et 30 sous sa ligne de base.
+ * Tout ce qui bouge n’est que `transform` et `opacity` : le mouvement reste fluide pendant que la page prépare la 3D.
+ */
+.dessin {
+  position: absolute;
+  bottom: calc(100% - var(--sol) - var(--mot) * 0.03);
   left: 50%;
-  width: var(--mot);
-  height: 0;
+  width: calc(var(--mot) * 1.08);
+  height: calc(var(--mot) * var(--hauteur));
   translate: -50% 0;
-  /* une unité du logo (le mot en fait 1000), à la taille de l’olive qui roule */
-  --u: calc(var(--mot) / 1000 * 0.62);
-  --depart: calc(var(--mot) * 0.05);
+  --hauteur: 0.47;
+  /* 0 : la branche du logo ; 1 : plus ample et redressée, comme dans la scène en hauteur (la scène affine la valeur) */
+  --redresse: 0;
 }
 
-.fil,
-.trace {
+@media (max-aspect-ratio: 23/20) {
+  .dessin {
+    --hauteur: 1.07;
+    --redresse: 0.25;
+  }
+}
+
+@media (max-aspect-ratio: 9/10) {
+  .dessin {
+    --redresse: 0.5;
+  }
+}
+
+@media (max-aspect-ratio: 3/4) {
+  .dessin {
+    --redresse: 0.78;
+  }
+}
+
+@media (max-aspect-ratio: 3/5) {
+  .dessin {
+    --redresse: 1;
+  }
+}
+
+.cadre {
   position: absolute;
-  inset: 0 0 auto;
-  background: var(--or);
-  transition: opacity 0.7s;
+  inset: 0;
+  overflow: hidden;
 }
 
-.fil {
-  height: 1px;
-  opacity: 0.3;
-}
-
-.trace {
-  height: 2px;
-  transform: scaleX(0.05);
-  transform-origin: 0 50%;
-}
-
-/* Le centre de l’olive est à l’origine : tout le mouvement passe par `transform` */
-.olive {
+.traits {
   position: absolute;
-  top: calc(var(--u) * -40);
-  left: calc(var(--u) * -43);
-  width: calc(var(--u) * 86);
-  color: var(--or);
-  transform: translate(var(--depart), calc(var(--u) * -30.7)) rotate(-34.4deg);
-  animation: bercer 0.85s ease-in-out infinite alternate;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  color: var(--or-clair);
+  /* on n’en voit que la moitié extérieure (voir TraceLogo) */
+  stroke-width: 2.8px;
+}
+
+/* le même tracé, large et flou : le halo de l’or */
+.traits [data-halo] {
+  stroke-width: 7px;
+  opacity: 0.42;
+}
+
+/* même mouvement que la branche en 3D (voir layout() dans scene/sets/sign.ts) */
+.branche {
+  transform: translate(calc(500px + var(--portrait, var(--redresse)) * 150px), calc(var(--portrait, var(--redresse)) * -15px)) rotate(calc(var(--portrait, var(--redresse)) * -0.5rad))
+    scale(calc(1 + var(--portrait, var(--redresse)) * 1.12)) translate(-500px, 0);
+}
+
+/*
+ * La lumière est un voile noir qui glisse : fermé devant elle, ouvert à son passage, entrouvert derrière.
+ * Son point le plus clair est au milieu du voile, posé au départ sur le bord gauche du dessin.
+ */
+.lumiere {
+  position: absolute;
+  inset: -12% auto -12% -200%;
+  width: 400%;
+  background:
+    radial-gradient(7% 46% at 49.4% 56%, rgb(255 206 120 / 0.15), transparent),
+    linear-gradient(97deg, rgb(0 0 0 / 0.34) 43%, transparent 49%, transparent 50%, rgb(0 0 0 / 0.88) 53%);
+  animation: vaciller 1.5s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-@keyframes bercer {
+@keyframes vaciller {
   from {
-    transform: translate(calc(var(--depart) - var(--u) * 5.6), calc(var(--u) * -31.1)) rotate(-44.7deg);
+    transform: translateX(0.5%);
   }
   to {
-    transform: translate(calc(var(--depart) + var(--u) * 5.6), calc(var(--u) * -31.1)) rotate(-24.1deg);
+    transform: translateX(3.5%);
   }
 }
 
-/* La scène est là : le fil s’efface sous l’enseigne… */
-:global(html[data-scene="prete"]) .fil,
-:global(html[data-scene="prete"]) .trace {
+/* La scène est là : tout le tracé s’allume, puis la dorure l’efface en avançant (voir trace.ts) */
+:global(html[data-scene="prete"]) .lumiere {
   opacity: 0;
+  transition: opacity 0.7s;
 }
 
-/* …se tait pour les lecteurs d’écran… */
+:global(html[data-scene="prete"]) .annonce {
+  display: none;
+}
+
 :global(html[data-posee]) .chargement {
   visibility: hidden;
-  transition: visibility 0s 0.7s;
+  transition: visibility 0s 2.4s;
 }
 
-/* …et l’olive passe le relais à celle de la scène */
-:global(html[data-posee]) .olive {
+/* Le tracé ne suit pas la caméra : si la page bouge avant la fin, il s’éteint */
+:global(html[data-scene="prete"][data-parti]) .cadre {
   opacity: 0;
-  transition: opacity 0.06s;
+  transition: opacity 0.25s;
 }
 
 :global(html[data-scene="fixe"]) .chargement {
@@ -75,17 +128,5 @@
 @media (scripting: none) {
   .chargement {
     display: none;
-  }
-}
-
-/* En hauteur, la branche est plus grande : son olive aussi */
-@media (max-aspect-ratio: 1/1) {
-  .chargement {
-    --u: calc(var(--mot) / 1000 * 1.2);
-    --depart: calc(var(--mot) * 0.08);
-  }
-
-  .trace {
-    transform: scaleX(0.08);
   }
 }

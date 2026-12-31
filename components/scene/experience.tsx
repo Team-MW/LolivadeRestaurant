@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { allerA, figer, utiliserLenis } from "@/lib/defilement";
 import { type Layout, SECTIONS, type SectionName, Stage } from "@/scene/stage";
 import styles from "./experience.module.css";
-import { OliveRoulante } from "./olive-roulante";
+import { Trace } from "./trace";
 
 const ETATS = { attente: "attente", prete: "prete", fixe: "fixe" } as const;
 /** L’état de la scène est porté par <html data-scene> : la mise en page s’y adapte en CSS. */
@@ -25,8 +25,8 @@ function carteGraphique() {
 
 const INTERACTIF = "a, button, select, input, textarea, label";
 
-/** Le saut de l’olive sur sa branche, en millisecondes. */
-const SAUT = 680;
+/** La chute de l’olive jusqu’à sa branche, en millisecondes. */
+const CHUTE = 950;
 /** Au-delà, la page se laisse parcourir même si la scène n’est pas prête… */
 const RETENUE = 4000;
 /** …et au-delà, des images fixes la remplacent en attendant. */
@@ -96,7 +96,7 @@ export function Experience() {
     }
 
     let stage: Stage | null = null;
-    let olive: OliveRoulante | null = null;
+    let trace: Trace | null = null;
     let arreterDefilement = () => {};
     // à la reprise, les images fixes gardent la place jusqu’à ce que la scène revienne
     etat(reprise ? "fixe" : "attente");
@@ -109,7 +109,7 @@ export function Experience() {
         lenis.destroy();
       };
 
-      // en haut de page, le rideau : l’olive roule et la page attend ; ailleurs (ancre, rechargement), le texte se lit déjà
+      // en haut de page, le rideau : la lumière parcourt le logo et la page attend ; ailleurs (ancre, rechargement), le texte se lit déjà
       const attente = document.querySelector<HTMLElement>("[data-chargement]");
       const enHaut = () => window.scrollY < window.innerHeight * 0.3;
       const liberer = () => {
@@ -117,12 +117,12 @@ export function Experience() {
         lenis.start();
       };
       if (attente && !reprise && enHaut()) {
-        olive = new OliveRoulante(attente);
+        trace = new Trace(attente);
         racine.toggleAttribute("data-attente", true);
         lenis.stop();
         patienter(RETENUE).then(() => signal.aborted || liberer());
       }
-      // laisse le navigateur peindre l’olive avant de commencer le travail
+      // laisse le navigateur peindre le tracé avant de commencer le travail
       await pause(0);
       if (signal.aborted) return;
 
@@ -135,7 +135,11 @@ export function Experience() {
           etat("fixe");
           if (reprise < 2) aLEcran().then(() => signal.aborted || setReprise(reprise + 1));
         },
-        onLanding: () => racine.toggleAttribute("data-posee", true),
+        onLanding: () => {
+          racine.toggleAttribute("data-posee", true);
+          // la dorure part de l’olive : elle efface le tracé en avançant
+          trace?.effacer(Stage.gilding.front, Stage.gilding.duration * 1000);
+        },
         onGround: (y) => {
           if (!ligne) return;
           // l’entrée en scène est jouée : ensuite, elle s’en va et revient sans délai
@@ -160,11 +164,12 @@ export function Experience() {
         stage.setLayout(layout);
         stage.resize();
         // la ligne « Restaurant - Pizzeria… » s’aligne sur le mot sculpté
-        const { width, ground, groundEnd } = stage.wordOnScreen();
+        const { width, ground, groundEnd, portrait } = stage.wordOnScreen();
         sol = ground;
         racine.style.setProperty("--mot", `${width}px`);
         racine.style.setProperty("--sol", `${ground}px`);
         racine.style.setProperty("--sol-fin", `${groundEnd}px`);
+        racine.style.setProperty("--portrait", `${portrait}`);
       };
       mesurer();
       const taille = new ResizeObserver(mesurer);
@@ -196,10 +201,7 @@ export function Experience() {
       window.addEventListener("scroll", partir, { signal, passive: true });
       window.addEventListener("convives", (event) => stage?.setGuests((event as CustomEvent<number>).detail), { signal });
 
-      const branche = stage.oliveOnScreen();
-      const fil = branche.x - (attente?.getBoundingClientRect().left ?? 0);
-      const depart = fil * 0.12;
-      const avancer = (part: number) => olive?.rouler(depart + (fil - depart) * part * 0.9, 900);
+      const avancer = (part: number) => trace?.avancer(0.14 + part * 0.66, 900);
       const ceder = () => {
         etat("fixe");
         liberer();
@@ -209,8 +211,8 @@ export function Experience() {
       const possible = await stage.prepare(avancer);
       await aLEcran();
       if (signal.aborted) return;
-      // l’olive finit sa course pendant que la scène se règle sur l’appareil
-      let [fluide] = await Promise.all([possible && stage.tune(), olive?.rouler(fil, 520)]);
+      // la lumière finit sa course pendant que la scène se règle sur l’appareil
+      let [fluide] = await Promise.all([possible && stage.tune(), trace?.avancer(1.12, 600)]);
       for (const delai of possible ? REPRISES : []) {
         if (fluide || signal.aborted) break;
         ceder();
@@ -221,11 +223,10 @@ export function Experience() {
       if (signal.aborted) return;
       if (!fluide) throw new Error("appareil trop lent pour l’animation");
 
-      if (olive && racine.dataset.scene === "attente" && enHaut()) {
-        olive.bondir(stage.oliveOnScreen(), SAUT);
-        stage.open(SAUT / 1000);
+      if (trace && racine.dataset.scene === "attente" && enHaut()) {
+        stage.open(CHUTE / 1000);
         etat("prete");
-        await pause(SAUT);
+        await pause(CHUTE);
         if (!signal.aborted) liberer();
       } else {
         // en milieu de page, ou après les images fixes : tout est déjà en place
@@ -250,11 +251,11 @@ export function Experience() {
     return () => {
       fin.abort();
       arreterDefilement();
-      olive?.arreter();
+      trace?.arreter();
       stage?.dispose();
       for (const nom of ["scene", "parti", "attente", "posee"]) delete racine.dataset[nom];
       racine.style.cursor = "";
-      for (const variable of ["--mot", "--sol", "--sol-fin"]) racine.style.removeProperty(variable);
+      for (const variable of ["--mot", "--sol", "--sol-fin", "--portrait"]) racine.style.removeProperty(variable);
     };
   }, [reprise]);
 

@@ -255,11 +255,6 @@ export class SignSet {
     this.letterGold.specularIntensity = value;
   }
 
-  /** Inclinaison de la branche par rapport au logo, en radians. */
-  get tilt() {
-    return this.branch.rotation.z;
-  }
-
   /** Remet tout au calme. */
   rest() {
     this.swing.angle = this.swing.speed = 0;

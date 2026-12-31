@@ -1,19 +1,22 @@
-import { Olive } from "../logo";
+import { TraceLogo } from "../logo";
 import styles from "./chargement.module.css";
 
 /**
- * L’attente : une olive roule le long d’un fil d’or, là où l’enseigne va s’allumer. Elle se balance dès le premier
- * affichage, sans JavaScript ; ensuite la scène la fait avancer (voir olive-roulante.ts) et elle bondit sur sa branche.
+ * L’attente : le logo gravé en traits d’or, à la place exacte de l’enseigne. Une lumière le parcourt et le révèle.
+ * Elle vacille dès le premier affichage, sans JavaScript ; ensuite la scène la fait avancer (voir trace.ts).
  */
 export function Chargement() {
   return (
-    <div className={styles.chargement} data-chargement="" role="status">
-      <span className="hors-champ">Chargement</span>
-      <span className={styles.fil} />
-      <span className={styles.trace} data-trace="" />
-      <span className={styles.olive} data-olive="">
-        <Olive />
+    <div className={styles.chargement} data-chargement="">
+      <span className={`hors-champ ${styles.annonce}`} role="status">
+        Chargement
       </span>
+      <div className={styles.dessin} data-dessin="">
+        <div className={styles.cadre} data-cadre="">
+          <TraceLogo className={styles.traits} brancheClassName={styles.branche} />
+        </div>
+        <div className={styles.lumiere} data-lumiere="" />
+      </div>
     </div>
   );
 }

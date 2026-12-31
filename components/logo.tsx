@@ -31,6 +31,36 @@ export function Logo({ className, titre }: LogoProps) {
   );
 }
 
+/**
+ * Le contour du logo en traits fins, sans l’olive : la branche l’attend. Cadre large, pour une branche redressée.
+ * Le masque ne garde que la moitié extérieure des traits : tige et feuilles ne font qu’une silhouette, sans croisements.
+ */
+export function TraceLogo({ className, brancheClassName }: { className?: string; brancheClassName?: string }) {
+  const cadre = { x: -40, y: -1040, width: 1080, height: 1070 };
+  return (
+    <svg className={className} viewBox={boite(cadre)} fill="none" stroke="currentColor" strokeLinejoin="round" aria-hidden="true">
+      <mask id="trace-dehors" maskUnits="userSpaceOnUse" {...cadre}>
+        <rect {...cadre} fill="#fff" stroke="none" />
+        <use href="#trace-logo" fill="#000" stroke="none" />
+      </mask>
+      <filter id="trace-flou" filterUnits="userSpaceOnUse" {...cadre}>
+        <feGaussianBlur stdDeviation="4.5" />
+      </filter>
+      <g mask="url(#trace-dehors)">
+        <g id="trace-logo">
+          <g className={brancheClassName}>
+            <path vectorEffect="non-scaling-stroke" d={STEM_PATH} />
+            <path vectorEffect="non-scaling-stroke" d={STALK_PATH} />
+            <path vectorEffect="non-scaling-stroke" fillRule="evenodd" d={LEAF_PATHS.join("")} />
+          </g>
+          <path vectorEffect="non-scaling-stroke" fillRule="evenodd" d={WORD_PATHS.join("")} />
+        </g>
+        <use href="#trace-logo" data-halo="" filter="url(#trace-flou)" />
+      </g>
+    </svg>
+  );
+}
+
 export function Branche({ className, titre, olive }: LogoProps & { olive?: boolean }) {
   return (
     <svg className={className} viewBox={boite(BRANCH_VIEWBOX)} fill="currentColor" {...accessible(titre)}>

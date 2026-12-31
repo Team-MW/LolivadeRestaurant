@@ -6,7 +6,6 @@ import { Flakes, scatter } from "./flakes";
 import { bakeFoil } from "./foil";
 import { createOlive } from "./geometry";
 import { GoldFactory } from "./gold";
-import { LOGO_SCALE } from "./geometry-space";
 import { nextFrame, Pace, TOO_SLOW } from "./pace";
 import { Post } from "./post";
 import { seeded } from "./random";
@@ -111,8 +110,9 @@ export class Stage {
   private velocity = 0;
   private fall = 0;
   private introStart = -1;
-  /** Instant où l’olive se pose sur sa branche ; jusque-là, celle du chargement tient son rôle. */
+  /** À l’ouverture, l’olive tombe du ciel : instant où elle se pose sur sa branche, et durée de sa chute. */
   private landing = -1;
+  private falling = 1;
   /** Position imposée pendant la répétition, à la place du défilement. */
   private played: number | null = null;
   private disposed = false;
@@ -282,7 +282,7 @@ export class Stage {
   }
 
   /**
-   * Lève le rideau. L’olive se pose sur sa branche dans `delay` secondes, et la dorure part de là ;
+   * Lève le rideau. L’olive tombe sur sa branche en `delay` secondes, et la dorure part de là ;
    * sans `delay`, l’enseigne est déjà dorée.
    */
   open(delay?: number) {
@@ -290,6 +290,7 @@ export class Stage {
     if (delay === undefined) this.introStart = -INTRO;
     else {
       this.introStart = this.landing = this.time + delay;
+      this.falling = delay;
       this.gatherFlakes(delay);
     }
     this.last = performance.now();
@@ -317,6 +318,12 @@ export class Stage {
   private static introEase(t: number) {
     return t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
   }
+
+  /** La dorure de l’ouverture : sa durée en secondes, et la part du mot déjà dorée à l’instant `t` (0 à 1). */
+  static readonly gilding = {
+    duration: INTRO,
+    front: (t: number) => clamp((Stage.introEase(t) * 1.67 - 0.45) / 0.92, 0, 1),
+  };
 
   setLayout(layout: Layout) {
     this.layout = layout;
@@ -365,7 +372,7 @@ export class Stage {
     return camera;
   }
 
-  /** Le mot de l’enseigne à l’écran, en pixels : sa largeur, et la hauteur du sol à l’ouverture et au final. */
+  /** Le mot de l’enseigne à l’écran, en pixels : sa largeur, et la hauteur du sol à l’ouverture et au final. `portrait` : de 0 à 1, à quel point la branche est redressée. */
   wordOnScreen() {
     const project = (index: number) => {
       const camera = this.aim(index);
@@ -374,20 +381,7 @@ export class Stage {
       return { width: ((right.x - left) / 2) * this.width, ground: (0.5 - right.y / 2) * this.height };
     };
     const open = project(0);
-    return { ...open, groundEnd: project(7).ground };
-  }
-
-  /** L’olive sur sa branche à l’ouverture : son centre à l’écran, la taille d’une unité du logo en pixels, son inclinaison. */
-  oliveOnScreen() {
-    const camera = this.aim(0);
-    const depth = -this.vector.copy(this.socket).applyMatrix4(camera.matrixWorldInverse).z;
-    const { x, y } = this.vector.copy(this.socket).project(camera);
-    return {
-      x: (0.5 + x / 2) * this.width,
-      y: (0.5 - y / 2) * this.height,
-      unit: (this.socketScale.x * LOGO_SCALE * this.height) / (SPAN * depth),
-      angle: -this.sign.tilt,
-    };
+    return { ...open, groundEnd: project(7).ground, portrait: this.portrait };
   }
 
   resize() {
@@ -540,11 +534,16 @@ export class Stage {
   private oliveHome(s: number, out: OlivePose) {
     const { top } = this.layout!.reserver;
     const f = clamp((s - (top - this.viewport * 0.8)) / (this.viewport * 0.72), 0, 1);
+    this.oliveFalling(f, out);
+    return f;
+  }
+
+  /** L’olive au-dessus de sa branche : 0 = hors de l’écran, 1 = posée. */
+  private oliveFalling(f: number, out: OlivePose) {
     const rise = lerp(6.5, 17, this.portrait) * (1 - f * f);
     out.position.set(this.socket.x + (1 - f) * 0.5, this.socket.y + rise, this.socket.z + (1 - f) * 0.7);
     out.rotation.set((1 - f) * 5, (1 - f) * 3, (1 - f) * -4);
     out.scale = this.socketScale.x;
-    return f;
   }
 
   private blendOlive(a: OlivePose, b: OlivePose, t: number) {
@@ -619,8 +618,13 @@ export class Stage {
       }
       this.options.onLanding?.();
     }
-    sign.olive.visible = attached && this.landing < 0;
-    olive.visible = !attached;
+    const opening = attached && this.landing >= 0;
+    if (opening) {
+      this.oliveFalling(clamp(1 - (this.landing - this.time) / this.falling, 0, 1), this.oliveA);
+      this.blendOlive(this.oliveA, this.oliveA, 0);
+    }
+    sign.olive.visible = attached && !opening;
+    olive.visible = !sign.olive.visible;
   }
 
   /** En hauteur, le mot encore noir passe derrière « Venir », et sur un petit écran derrière « Réserver » : 1 = il doit s’effacer. */
