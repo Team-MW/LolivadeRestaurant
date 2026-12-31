@@ -33,7 +33,7 @@ export default function MentionsLegales() {
       <Entete />
       <main className={styles.page} data-fond="nuit">
         <div className={styles.titre}>
-          <Titre as="h1" em={8.48}>
+          <Titre as="h1" em={9.12}>
             Mentions légales
           </Titre>
         </div>

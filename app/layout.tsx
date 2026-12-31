@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { description, urlSite } from "@/content/infos";
 import { restaurant } from "@/content/restaurant";
 import { textes } from "@/content/textes";
-import { alegreya, garamond } from "./polices";
+import { alegreya, enseigne, garamond } from "./polices";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${garamond.variable} ${alegreya.variable}`}>
+    <html lang="fr" className={`${enseigne.variable} ${garamond.variable} ${alegreya.variable}`}>
       <body>{children}</body>
     </html>
   );

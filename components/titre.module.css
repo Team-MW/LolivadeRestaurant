@@ -2,58 +2,97 @@
   container-type: inline-size;
   position: relative;
   width: 100%;
-  font-family: var(--serif);
+  font-family: var(--titres);
   font-weight: 700;
-  font-variant-caps: small-caps;
+  letter-spacing: 0.012em;
   line-height: 0.8;
 }
 
+/* Lettres de laque, cernées d’or : l’intérieur recouvre la moitié du trait, comme sur le tracé du chargement */
 .fond,
-.feuille {
+.trace {
   display: block;
-  /* le masque ne doit pas rogner les accents ni les empattements */
-  margin: -0.12em -0.04em -0.16em;
-  padding: 0.12em 0.04em 0.16em;
+  /* le masque ne doit rogner ni les accents ni le halo */
+  margin: -0.14em -0.08em -0.18em;
+  padding: 0.14em 0.08em 0.18em;
+  color: var(--laque);
   font-size: min(100cqw / var(--em), var(--titre-max, 100rem));
   white-space: nowrap;
+  -webkit-text-stroke: calc(1.5px + 0.0105em) var(--trait);
+  paint-order: stroke fill;
 }
 
+/* le trait avant la lumière, à peine visible */
 .fond {
   position: absolute;
   inset: 0 auto auto 0;
 }
 
-.feuille {
+.trace {
   position: relative;
-  -webkit-mask: url("../assets/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
-  mask: url("../assets/textures/dorure.svg") 0 0 / 300% 100% no-repeat;
 }
 
 .or .fond {
-  color: var(--laque-3);
+  --trait: rgb(241 221 154 / 0.14);
 }
 
-.or .feuille {
-  color: var(--or);
+.or .trace {
+  --trait: var(--or-clair);
+  text-shadow: 0 0 0.06em rgb(241 221 154 / 0.55);
 }
 
+/* Sur la feuille d’or : des lettres de laque débordent autour du trait, comme l’enseigne sur son fond noir */
 .encre .fond {
-  color: rgb(96 66 18 / 0.28);
+  --trait: var(--laque);
+  -webkit-text-stroke-width: calc(1.5px + 0.045em);
 }
 
-.encre .feuille {
-  color: var(--encre);
+.encre .trace {
+  --trait: var(--or-clair);
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .feuille {
+  .trace {
+    -webkit-mask: linear-gradient(97deg, #000 42%, transparent 56%) 0 0 / 300% 100% no-repeat;
+    mask: linear-gradient(97deg, #000 42%, transparent 56%) 0 0 / 300% 100% no-repeat;
     transition:
       -webkit-mask-position 1.7s cubic-bezier(0.35, 0.05, 0.2, 1) 0.1s,
       mask-position 1.7s cubic-bezier(0.35, 0.05, 0.2, 1) 0.1s;
   }
 
-  .titre:not([data-dore="oui"]) .feuille {
+  .titre:not([data-dore="oui"]) .trace {
     -webkit-mask-position: 100% 0;
     mask-position: 100% 0;
+  }
+
+  /* la lumière elle-même : même départ, même course et même élan que le bord du masque */
+  .or::before {
+    content: "";
+    position: absolute;
+    inset: -70% auto -70% -83%;
+    width: 60%;
+    background: radial-gradient(closest-side, rgb(255 206 120 / 0.2), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .or[data-dore="oui"]::before {
+    animation: passer 1.7s cubic-bezier(0.35, 0.05, 0.2, 1) 0.1s;
+  }
+}
+
+@keyframes passer {
+  from {
+    transform: none;
+  }
+  15%,
+  50% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0;
+  }
+  to {
+    transform: translateX(333%);
   }
 }

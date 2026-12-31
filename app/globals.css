@@ -10,6 +10,7 @@
   --creme: #e6e4cf;
   --encre: #0b0907;
 
+  --titres: var(--font-enseigne), var(--font-garamond), Garamond, "Times New Roman", serif;
   --serif: var(--font-garamond), "EB Garamond", Garamond, "Times New Roman", serif;
   --sans: var(--font-alegreya), "Alegreya Sans", "Helvetica Neue", Arial, sans-serif;
 
@@ -312,13 +313,20 @@ svg {
 .introuvable h1 {
   max-width: 14em;
   margin-bottom: 2rem;
-  font: 600 clamp(2.25rem, 5vw, 4.5rem) / 1.1 var(--serif);
+  color: var(--laque);
+  font: 700 clamp(2.5rem, 5.2vw, 4.75rem) / 1.1 var(--titres);
+  letter-spacing: 0.012em;
+  -webkit-text-stroke: calc(1.5px + 0.0105em) var(--or-clair);
+  paint-order: stroke fill;
+  text-shadow: 0 0 0.06em rgb(241 221 154 / 0.55);
   text-wrap: balance;
 }
 
 .introuvable .branche {
   width: min(22rem, 60vw);
-  color: var(--or);
+  color: var(--or-clair);
+  filter: drop-shadow(0 0 3px rgb(241 221 154 / 0.4));
+  --trait: 6;
 }
 
 .introuvable .olive {

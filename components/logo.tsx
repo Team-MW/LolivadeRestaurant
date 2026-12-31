@@ -1,4 +1,4 @@
-import { BRANCH_VIEWBOX, LEAF_PATHS, LOGO_VIEWBOX, OLIVE_PATH, STALK_PATH, STEM_PATH, WORD_PATHS } from "./logo-paths";
+import { LEAF_PATHS, LOGO_VIEWBOX, OLIVE_PATH, STALK_PATH, STEM_PATH, WORD_PATHS } from "./logo-paths";
 
 const boite = (v: { x: number; y: number; width: number; height: number }) => `${v.x} ${v.y} ${v.width} ${v.height}`;
 
@@ -31,6 +31,43 @@ export function Logo({ className, titre }: LogoProps) {
   );
 }
 
+/** Un dessin gravé, comme pendant le chargement : le trait d’or, puis la laque par-dessus, qui n’en laisse que le bord extérieur. */
+function Grave({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <>
+      <defs>
+        <g id={id}>{children}</g>
+      </defs>
+      <use href={`#${id}`} fill="currentColor" stroke="currentColor" strokeLinejoin="round" strokeWidth="var(--trait)" />
+      <use href={`#${id}`} fill="var(--laque)" />
+    </>
+  );
+}
+
+/** Le logo du site : le tracé du chargement, une fois l’olive posée sur sa branche. */
+export function LogoGrave({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="-8 -424 1016 438" aria-hidden="true">
+      <Grave id="logo-grave">
+        <Rameau olive={false} />
+        <path fillRule="evenodd" d={WORD_PATHS.join("")} />
+      </Grave>
+      <path fill="var(--or)" fillRule="evenodd" d={OLIVE_PATH} />
+    </svg>
+  );
+}
+
+/** La branche seule, gravée : son olive est tombée. */
+export function BrancheGravee({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="270 -422 532 264" aria-hidden="true">
+      <Grave id="branche-gravee">
+        <Rameau olive={false} />
+      </Grave>
+    </svg>
+  );
+}
+
 /**
  * Le contour du logo en traits fins, sans l’olive : la branche l’attend. Cadre large, pour une branche redressée.
  * Le masque ne garde que la moitié extérieure des traits : tige et feuilles ne font qu’une silhouette, sans croisements.
@@ -57,14 +94,6 @@ export function TraceLogo({ className, brancheClassName }: { className?: string;
         </g>
         <use href="#trace-logo" data-halo="" filter="url(#trace-flou)" />
       </g>
-    </svg>
-  );
-}
-
-export function Branche({ className, titre, olive }: LogoProps & { olive?: boolean }) {
-  return (
-    <svg className={className} viewBox={boite(BRANCH_VIEWBOX)} fill="currentColor" {...accessible(titre)}>
-      <Rameau olive={olive} />
     </svg>
   );
 }

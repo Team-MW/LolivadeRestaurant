@@ -1,6 +1,15 @@
 import localFont from "next/font/local";
 
-/** Les titres et les plats : même lettre que l’enseigne, avec de vraies petites capitales. */
+/** Tous les titres : les lettres mêmes de l’enseigne. Les minuscules s’y dessinent en petites capitales. */
+export const enseigne = localFont({
+  src: "../assets/polices/olivade.woff2",
+  weight: "700",
+  variable: "--font-enseigne",
+  display: "swap",
+  adjustFontFallback: "Times New Roman",
+});
+
+/** Les textes et les plats. */
 export const garamond = localFont({
   src: [
     { path: "../assets/polices/garamond.woff2", weight: "400 800", style: "normal" },

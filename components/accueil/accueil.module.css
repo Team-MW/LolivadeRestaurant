@@ -231,7 +231,7 @@
 .infos h3 {
   margin-bottom: 0.4rem;
   color: var(--or-clair);
-  font: 700 1.0625rem / 1.4 var(--sans);
+  font: 700 1.3125rem / 1.2 var(--titres);
 }
 
 .coordonnees {

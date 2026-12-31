@@ -54,8 +54,11 @@
 }
 
 .logo svg {
-  width: 7.75rem;
+  width: 11rem;
   height: auto;
+  color: var(--or-clair);
+  filter: drop-shadow(0 0 2px rgb(241 221 154 / 0.35));
+  --trait: 11;
 }
 
 /* devant l’enseigne, l’adresse et l’heure d’ouverture prennent la place du logo */
@@ -138,7 +141,7 @@
   }
 
   .logo svg {
-    width: 6rem;
+    width: 7.75rem;
   }
 
   .nav {

@@ -9,14 +9,17 @@ interface TitreProps {
   className?: string;
 }
 
-/** Grand titre en petites capitales, qui se dore à l’entrée dans l’écran (voir components/dorure.tsx). */
+/**
+ * Grand titre gravé, comme l’enseigne pendant le chargement : un trait d’or, qu’une lumière allume à l’entrée dans
+ * l’écran (voir components/dorure.tsx).
+ */
 export function Titre({ children, em, as: Tag = "h2", ton = "or", className }: TitreProps) {
   return (
     <Tag className={`${styles.titre} ${styles[ton]} ${className ?? ""}`} style={{ "--em": em } as React.CSSProperties} data-dore="">
       <span className={styles.fond} aria-hidden="true">
         {children}
       </span>
-      <span className={styles.feuille}>{children}</span>
+      <span className={styles.trace}>{children}</span>
     </Tag>
   );
 }

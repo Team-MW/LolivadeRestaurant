@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Branche, Olive } from "@/components/logo";
+import { BrancheGravee, Olive } from "@/components/logo";
 
 export const metadata: Metadata = { title: "Page introuvable" };
 
 export default function PageIntrouvable() {
   return (
     <main className="introuvable">
-      <Branche className="branche" olive={false} />
+      <BrancheGravee className="branche" />
       <div>
         <h1>Cette page est tombée de la branche.</h1>
         <Link className="bouton" href="/">

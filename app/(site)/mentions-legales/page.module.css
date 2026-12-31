@@ -17,7 +17,7 @@
 .page h2 {
   margin: 2.75rem 0 0.75rem;
   color: var(--or-clair);
-  font: 700 1.625rem / 1.2 var(--serif);
+  font: 700 1.75rem / 1.2 var(--titres);
 }
 
 .page dl > div {
