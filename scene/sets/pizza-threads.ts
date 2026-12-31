@@ -60,16 +60,16 @@ export function createThreads(kit: Kit, studio: Studio, matrices: THREE.Matrix4[
   for (let edge = 0; edge < SLICES; edge++) {
     const angle = edge * WEDGE;
     const c = Math.cos(angle), s = Math.sin(angle);
-    let r = 0.55 + random() * 0.3;
+    let r = 0.4 + random() * 0.15;
     while (r < 1.8) {
       if (cheeseField(c * r, s * r) > POOL_EDGE + 0.12) {
         const y = 0.02 + cheeseHeight(c * r, s * r) * 0.75;
         const slide = r + (random() - 0.5) * 0.22;
         anchors.push(c * r + s * INSET, y, s * r - c * INSET);
         ends.push(c * slide - s * INSET, y, s * slide + c * INSET);
-        data.push((edge + SLICES - 1) % SLICES, edge, 0.009 + random() ** 2 * 0.017, 0.2 + random() ** 0.7 * 0.36);
+        data.push((edge + SLICES - 1) % SLICES, edge, 0.012 + random() ** 2 * 0.026, 0.2 + random() ** 0.7 * 0.34);
       }
-      r += random() < 0.45 ? 0.05 + random() * 0.05 : 0.3 + random() * 0.35;
+      r += random() < 0.7 ? 0.05 + random() * 0.06 : 0.16 + random() * 0.2;
     }
   }
 
@@ -98,7 +98,7 @@ export function createThreads(kit: Kit, studio: Studio, matrices: THREE.Matrix4[
   geometry.setIndex(index);
   geometry.instanceCount = data.length / 4;
 
-  const material = gold.make({ alloy: "clair", roughness: 0.24, relief: 0.1 });
+  const material = gold.make({ color: 0xf1dfb6, roughness: 0.3, relief: 0.1 });
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);

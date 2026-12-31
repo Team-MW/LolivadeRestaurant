@@ -76,8 +76,7 @@ const MIRROR_SHADER = {
       }
       c /= wsum;
       float fade = exp(-max(vWorld.z + .1, 0.) * .42);
-      vec3 base = vec3(.0030, .0036, .0085);
-      gl_FragColor = vec4(base + c * .62 * fade * uStrength, 1.);
+      gl_FragColor = vec4(c * .62 * fade * uStrength, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -97,8 +96,7 @@ const UNDER_SHADER = {
       float age = max(uTime - uDrop.z, 0.);
       float r = length(vWorld.xz - uDrop.xy);
       float rings = exp(-pow((r - age * 2.1) * 2.4, 2.)) + .6 * exp(-pow((r - age * 1.3) * 3., 2.)) + .35 * exp(-pow((r - age * .7) * 4., 2.));
-      float still = .5 + .5 * sin(vWorld.z * 3.1 + sin(vWorld.x * 1.7 + uTime * .5) * 1.4 + uTime * .8);
-      vec3 c = vec3(.005, .0062, .0150) * (1. + still * .5) + vec3(1., .70, .32) * rings * exp(-age * .55) * uDrop.w * .55;
+      vec3 c = vec3(1., .70, .32) * rings * exp(-age * .55) * uDrop.w * .55;
       gl_FragColor = vec4(c, .55 * smoothstep(26., 8., length(vWorld.xz)));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -120,25 +118,19 @@ export class SignSet {
   private readonly branch = new THREE.Group();
   private readonly word = new THREE.Group();
   private readonly leaves: { pivot: THREE.Group; phase: number; rest: THREE.Euler; flex: number }[] = [];
-  /** Le panneau de verre laqué : bleu nuit presque noir, avec les reflets de la rue. */
+  /** Le panneau laqué : noir pur, sauf la lueur de la lampe derrière l’enseigne. Un reflet gris y paraîtrait bleu à côté de l’or. */
   private readonly wallMaterial = new THREE.ShaderMaterial({
-    uniforms: { uLamp: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uGlow: { value: 1 } },
+    uniforms: { uLamp: { value: new THREE.Vector2() }, uGlow: { value: 1 } },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
       varying vec3 vW;
-      uniform vec2 uLamp, uShift;
+      uniform vec2 uLamp;
       uniform float uGlow;
       ${NOISE_GLSL}
-      float pane(vec2 p, vec2 c, vec2 s, float soft){ vec2 d = abs(p - c) - s; return (1. - smoothstep(0., soft, d.x)) * (1. - smoothstep(0., soft, d.y)); }
       void main(){
         vec2 p = vW.xy;
-        vec3 c = mix(vec3(.0035, .0042, .0105), vec3(.0090, .0115, .0260), smoothstep(-1., 9., p.y));
         float d = length((p - uLamp) * vec2(.8, 1.));
-        c += vec3(.95, .68, .36) * exp(-d * d * .10) * .021 * uGlow;
-        // reflets de vitrine, inclinés, qui glissent à l’opposé du regard
-        vec2 q = p + uShift; q.x += q.y * .22;
-        float r = pane(q, vec2(-8.6, 4.6), vec2(.9, 3.4), 1.6) * .8 + pane(q, vec2(-6.2, 4.6), vec2(.28, 3.4), .8) * .5 + pane(q, vec2(9.4, 5.2), vec2(1.5, 2.8), 2.2) * .55;
-        c += vec3(.30, .40, .72) * r * .016;
+        vec3 c = vec3(.95, .68, .36) * exp(-d * d * .15) * .0155 * uGlow;
         c *= .92 + .16 * fbm(vec3(p * .7, 1.));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -148,14 +140,15 @@ export class SignSet {
   private readonly mirror: Reflector;
   private readonly under: THREE.Mesh;
   private readonly wall: THREE.Mesh;
+  private readonly letterGold: THREE.MeshPhysicalMaterial;
   private readonly disposables: { dispose(): void }[] = [];
   private swing = { angle: 0, speed: 0 };
 
   constructor(kit: Kit) {
     const { gold, light, renderer } = kit;
     const gilded = gold.makeGilded(this.gild, { from: -5, to: 5, roughness: 0.3, relief: 0.5, repeat: 0.34 });
-    const letterGold = gold.makeGilded(this.gildWord, { from: -5, to: 5, roughness: 0.3, relief: 0.42, repeat: 0.27 });
-    const dark = gold.matte(0x05060c);
+    const letterGold = (this.letterGold = gold.makeGilded(this.gildWord, { from: -5, to: 5, roughness: 0.3, relief: 0.42, repeat: 0.27 }));
+    const dark = gold.matte(0x060606);
 
     // --- mot
     const relief = createRelief(renderer, WORD_PATHS, LETTER_DEPTH, light ? 1280 : 2560);
@@ -257,6 +250,11 @@ export class SignSet {
     this.swing.speed += force;
   }
 
+  /** Éclat du mot tant qu’il n’est pas doré : à 0, ses lettres se perdent dans le noir. */
+  set sheen(value: number) {
+    this.letterGold.specularIntensity = value;
+  }
+
   /** Inclinaison de la branche par rapport au logo, en radians. */
   get tilt() {
     return this.branch.rotation.z;
@@ -273,7 +271,6 @@ export class SignSet {
     const { time, dt, pointer, velocity } = frame;
     (this.mirror.material as THREE.ShaderMaterial).uniforms.uTime.value = time;
     this.wallMaterial.uniforms.uLamp.value.set(pointer.x * 4.5, 2.4 + pointer.y * 2);
-    this.wallMaterial.uniforms.uShift.value.set(pointer.x * 1.8, pointer.y * 0.8);
     const wind = pointer.x * 0.05 + THREE.MathUtils.clamp(velocity, -2, 2) * 0.06;
     for (const leaf of this.leaves) {
       const breath = Math.sin(time * 0.9 + leaf.phase) * 0.022 + Math.sin(time * 1.7 + leaf.phase * 2.1) * 0.01;

@@ -77,9 +77,9 @@ export function createGrilladesSet(kit: Kit): StageSet {
   return {
     group,
     ambience: {
-      top: new THREE.Color(0.006, 0.0075, 0.019),
-      bottom: new THREE.Color(0.0035, 0.0028, 0.0055),
-      glow: new THREE.Color(0.024, 0.01, 0.0045),
+      top: new THREE.Color(0, 0, 0),
+      bottom: new THREE.Color(0, 0, 0),
+      glow: new THREE.Color(0.021, 0.0086, 0.0038),
       exposure: 1,
     },
     update(p: number, frame: Frame) {

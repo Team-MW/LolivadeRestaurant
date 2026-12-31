@@ -21,7 +21,7 @@ varying vec3 vLocal;
 varying vec2 vOcc;
 uniform mat4 uToSet;
 uniform float uTime, uHeat, uGild;
-uniform vec3 uRoom; // panneau, pièce, bleu conservé
+uniform vec4 uRoom; // panneau, pièce, teinte conservée, réflecteur bas
 uniform vec4 uBed, uOlive;
 uniform vec3 uImpact;
 ${NOISE_GLSL}
@@ -32,6 +32,8 @@ const vec3 BOX_X = normalize(cross(vec3(0., 1., 0.), BOX_Z));
 const vec3 BOX_Y = cross(BOX_Z, BOX_X);
 // un tube tendu au-dessus du gril, parallèle aux barreaux : il trace leur filet de lumière
 const vec3 TUBE = vec3(-.5299, 0., .8480);
+// le cœur des flammes, dans le repère du décor
+const vec3 FLAMES = vec3(1.05, -.1, -.1);
 
 // sur un bord lissé, la normale interpolée passe derrière l’objet et y accroche des reflets : on la ramène vers l’œil
 vec3 facing(vec3 n){ vec3 eye = normalize(vViewPosition); return normalize(n + eye * max(.04 - dot(n, eye), 0.)); }
@@ -60,7 +62,7 @@ vec3 tubeLight(vec3 r, float rough){
   return vec3(1., .85, .62) * 2.6 * line * (1. - smoothstep(-.2, .5, along)) * smoothstep(.12, .62, reach);
 }
 
-// La pièce bleue, plus ou moins réchauffée.
+// La pièce, plus ou moins réchauffée.
 vec3 nightLight(vec3 c){
   return mix(dot(c, vec3(.2126, .7152, .0722)) * vec3(1.22, .92, .54), c * vec3(1., .90, .70), uRoom.z) * uRoom.y;
 }
@@ -84,6 +86,15 @@ vec3 emberLight(vec3 p, vec3 r, float rough){
   return vec3(2.5, .62, .075) * disc * seen * spots * uHeat;
 }
 
+// Les flammes éclairent aussi : une colonne de lueur, vue par toutes les faces tournées vers elle.
+vec3 flameLight(vec3 p, vec3 r, float rough){
+  vec3 d = FLAMES - p;
+  d.y += clamp(p.y - FLAMES.y, -.7, .7); // la colonne est haute : on vise son point le plus proche
+  float l = length(d), wide = .35 + rough;
+  float seen = exp((dot(r, d / l) - 1.) / (wide * wide * .5));
+  return vec3(2.3, .66, .085) * seen * uHeat / (1. + l * l * .9) * (.85 + .3 * vnoise(vec3(uTime * 1.7, 3., 7.)));
+}
+
 // L’olive masque la pièce autour de son point de contact.
 float oliveShade(vec3 p, vec3 n){
   vec3 d = uOlive.xyz - p;
@@ -98,7 +109,7 @@ if (uGild < 6.) {
   float g = uGild - distance(vSet, uImpact) + (fbm(vSet * 2.6) - .5) * .55 + (fbm(vSet * 9.) - .5) * .22;
   gilded = smoothstep(0., .02, g);
   gildEdge = smoothstep(-.004, .006, g) * (1. - smoothstep(.006, .055, g));
-  diffuseColor.rgb = mix(vec3(.010, .012, .024), diffuseColor.rgb, gilded);
+  diffuseColor.rgb = mix(vec3(.0125, .0119, .0112), diffuseColor.rgb, gilded);
   metalnessFactor *= gilded;
   roughnessFactor = mix(.17, roughnessFactor, gilded);
 }`;
@@ -111,7 +122,9 @@ export interface LitOptions {
   panel?: number;
   /** Part de la pièce dans les reflets. */
   room?: number;
-  /** Ce qu’il reste du bleu de la nuit : 0 pour la viande, qu’il ferait virer. */
+  /** Force du réflecteur bas, côté visiteur : un métal très poli en demande peu. */
+  fill?: number;
+  /** Ce qu’il reste de la teinte de la pièce : 0 pour la viande, qu’elle ferait virer. */
   cold?: number;
   /** Laque noire jusqu’à ce que l’or, parti du point d’impact de l’olive, l’atteigne. */
   gilded?: boolean;
@@ -149,11 +162,11 @@ export class EmberLight {
   lit(material: THREE.MeshPhysicalMaterial, options: LitOptions): THREE.MeshPhysicalMaterial {
     const base = material.onBeforeCompile;
     const { uniforms } = this;
-    const { panel = 1, room = 1, cold = 0.35 } = options;
+    const { panel = 1, room = 1, cold = 0.35, fill = panel } = options;
     const { vertexPars = "", vertexMain = "", pars = "", surface = "", relief = "", emission = "", coat = "" } = options;
     material.onBeforeCompile = (shader, renderer) => {
       base.call(material, shader, renderer);
-      Object.assign(shader.uniforms, uniforms, options.uniforms, { uRoom: { value: new THREE.Vector3(panel, room, cold) } });
+      Object.assign(shader.uniforms, uniforms, options.uniforms, { uRoom: { value: new THREE.Vector4(panel, room, cold, fill) } });
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
@@ -213,9 +226,10 @@ export class EmberLight {
              vec3 r = normalize(mix(reflect(-v, n), n, pow4(rough)));
              // encore en laque, la viande est noire et ne vit que du feu qu’elle reflète
              float gold = ${options.gilded ? "gilded" : "1."}, lacquer = 6. - 5. * gold;
-             room *= mix(.42, 1., gold);
-             radiance = (nightLight(radiance) + (panelLight(r, rough) + tubeLight(r, rough) + fillLight(r, rough)) * uRoom.x) * room;
-             radiance += emberLight(vSet, r, rough) * vOcc.y * lacquer;
+             // la laque de l’enseigne reste sombre, l’or est chaud
+             vec3 glaze = mix(vec3(.41, .38, .34), vec3(1.), gold);
+             radiance = glaze * (nightLight(radiance) + (panelLight(r, rough) + tubeLight(r, rough)) * uRoom.x + fillLight(r, rough) * uRoom.w) * room;
+             radiance += (emberLight(vSet, r, rough) + flameLight(vSet, r, rough)) * vOcc.y * lacquer;
              #ifdef USE_CLEARCOAT
                vec3 cn = setDirection(geometryClearcoatNormal);
                vec3 cr = reflect(-v, cn);

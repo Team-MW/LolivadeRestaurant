@@ -62,12 +62,9 @@ export function createPatesSet(kit: Kit): StageSet {
   axe.updateMatrix();
   group.add(axe);
 
-  const t0 = performance.now();
   const metal = fourchetteGeometry(light ? 0.6 : 1);
-  const t1 = performance.now();
   const fourchette = new THREE.Mesh(metal, matiereFourchette(gold, etat));
   const rubans = createRubans(light);
-  console.warn("THREE build ms", (t1 - t0).toFixed(1), (performance.now() - t1).toFixed(1));
   const nid = new THREE.Mesh(rubans.geometry, matiereRubans(gold, rubans, etat));
   nid.frustumCulled = false; // les sommets sont placés par le shader
   const versVue = new THREE.Matrix4(), tour = new THREE.Matrix4();
@@ -100,9 +97,9 @@ export function createPatesSet(kit: Kit): StageSet {
   return {
     group,
     ambience: {
-      top: new THREE.Color(0.006, 0.008, 0.02),
-      bottom: new THREE.Color(0.002, 0.002, 0.006),
-      glow: new THREE.Color(0.02, 0.014, 0.008),
+      top: new THREE.Color(0, 0, 0),
+      bottom: new THREE.Color(0, 0, 0),
+      glow: new THREE.Color(0.0125, 0.009, 0.0058),
       exposure: 1,
     },
     update(p, frame) {

@@ -6,7 +6,7 @@ import type * as THREE from "three";
  * Calculé dans la matière plutôt qu’ajouté à la scène : les autres décors ne le voient pas.
  */
 const STUDIO_GLSL = /* glsl */ `
-uniform float uSway;
+uniform float uSway, uHouse;
 // où tombe le reflet sur le panneau, vu du plat : x vers la droite, y vers le haut ; z = 0 s’il passe derrière
 vec3 onPanel(vec3 r) {
   float c = cos(uSway), s = sin(uSway);
@@ -42,6 +42,8 @@ vec3 bulbs(vec3 viewDir, vec3 normal, float size) {
 export interface Studio {
   /** Balancement du panneau avec le pointeur, en radians. */
   uSway: { value: number };
+  /** Lumières de la salle : 1 pendant le service, elles baissent quand l’olive s’en va. */
+  uHouse: { value: number };
 }
 
 /**
@@ -52,7 +54,7 @@ export function lightForFood<T extends THREE.MeshPhysicalMaterial>(material: T, 
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    shader.uniforms.uSway = studio.uSway;
+    Object.assign(shader.uniforms, studio);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${STUDIO_GLSL}`)
       .replace("#include <lights_fragment_begin>", "#undef RE_Direct\n#include <lights_fragment_begin>")
@@ -61,13 +63,14 @@ export function lightForFood<T extends THREE.MeshPhysicalMaterial>(material: T, 
         `// un aplat tourné vers une source ferait une plaque blanche : au-delà d’un certain éclat, l’or sature en douceur
          float peak = max(dot(outgoingLight, vec3(.35, .55, .10)), 1e-4);
          if (peak > .7) outgoingLight *= (.7 + 1.1 * (1. - exp((.7 - peak) / 1.1))) / peak;
+         outgoingLight *= uHouse;
          #include <opaque_fragment>`,
       )
       .replace(
         "#include <lights_fragment_maps>",
         `#include <lights_fragment_maps>
          radiance += studio(geometryViewDir, geometryNormal, material.roughness, ${wet.toFixed(2)});
-         // la pièce est bleu nuit : l’or n’en garde qu’un soupçon
+         // l’or ne garde qu’un soupçon de la teinte de la pièce
          radiance = mix(radiance, dot(radiance, vec3(.35, .55, .10)) * vec3(1.05, .97, .82), .6);
          // au bord des silhouettes, les normales extrapolées sèment des pixels brillants : on les éteint
          radiance *= smoothstep(.0, .14, dot(geometryNormal, geometryViewDir));`,

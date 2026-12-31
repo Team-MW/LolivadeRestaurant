@@ -31,20 +31,25 @@ const MAX_PIXELS = 3.2e6;
 
 export const SECTIONS = ["accueil", "olivade", "pizza", "grillades", "pates", "carte", "reserver", "venir", "fin"] as const;
 export type SectionName = (typeof SECTIONS)[number];
-/** Position de chaque section dans la page, en pixels. */
-export type Layout = Record<SectionName, { top: number; height: number }>;
+/** Où sont les sections dans la page, en pixels ; `text` : où commence le texte dans son panneau, en part de l’écran. */
+export type Layout = Record<SectionName, { top: number; height: number; text: number }>;
 
-/** Les décors traversés par l’olive, dans l’ordre de la page. `side` : où se place le sujet, à l’opposé du texte. */
+/**
+ * Les décors traversés par l’olive, dans l’ordre de la page. `side` : où se place le sujet, à l’opposé du texte.
+ * `text` : jusqu’où le texte peut monter sur un écran en hauteur sans gêner le sujet.
+ */
 const ACTS = [
-  { name: "olivade", side: 0, dust: 0.7, create: createOlivadeSet },
-  { name: "pizza", side: 0.2, dust: 0.6, create: createPizzaSet },
-  { name: "grillades", side: -0.2, dust: 0.3, create: createGrilladesSet },
-  { name: "pates", side: 0.2, dust: 0.6, create: createPatesSet },
-] as const satisfies readonly { name: SectionName; side: number; dust: number; create: (kit: Kit) => StageSet }[];
+  { name: "olivade", side: 0, text: 0.44, dust: 0.7, create: createOlivadeSet },
+  { name: "pizza", side: 0.2, text: 0.59, dust: 0.6, create: createPizzaSet },
+  { name: "grillades", side: -0.2, text: 0.59, dust: 0.3, create: createGrilladesSet },
+  { name: "pates", side: 0.2, text: 0.63, dust: 0.6, create: createPatesSet },
+] as const satisfies readonly { name: SectionName; side: number; text: number; dust: number; create: (kit: Kit) => StageSet }[];
+/** La même limite, pour la branche au-dessus de « Réserver ». */
+const RESERVER_TEXT = 0.5;
 
 const NIGHT: Ambience = {
-  top: new THREE.Color(0.009, 0.0115, 0.026),
-  bottom: new THREE.Color(0.003, 0.0036, 0.0085),
+  top: new THREE.Color(0, 0, 0),
+  bottom: new THREE.Color(0, 0, 0),
   glow: new THREE.Color(0, 0, 0),
   exposure: 1,
 };
@@ -142,7 +147,7 @@ export class Stage {
 
     this.sign = new SignSet(this.kit);
     this.sign.guests.onLand = (at) => this.flakes.burst(at, this.time, 7, 0.55);
-    this.olive = createOlive(this.gold.make({ roughness: 0.28, relief: 0.4 }), this.gold.matte(0x05060c)).group;
+    this.olive = createOlive(this.gold.make({ roughness: 0.28, relief: 0.4 }), this.gold.matte(0x060606)).group;
     this.olive.visible = false;
     this.dust = new Dust(light ? 130 : 300, this.random);
     this.flakes = new Flakes(this.kit, light ? 110 : 260, this.random);
@@ -209,9 +214,9 @@ export class Stage {
     });
     stops.push(l.reserver.top + l.reserver.height - v, l.venir.top, l.fin.top);
     this.refine(0.4);
-    // la première image charge tout, la suivante dit à qui l’on a affaire
+    // la première image charge tout, les suivantes disent à qui l’on a affaire
     this.draw(0, 1);
-    if (this.draw(0, 1) > TOO_SLOW * 3) return false;
+    if (Math.min(this.draw(0, 1), this.draw(0, 1), this.draw(0, 1)) > TOO_SLOW * 4) return false;
     for (const stop of stops) {
       await nextFrame();
       if (this.disposed) return false;
@@ -221,10 +226,10 @@ export class Stage {
     return true;
   }
 
-  /** Se règle sur l’appareil, en jouant les deux tableaux les plus chargés. Répond `false` s’il ne peut pas suivre. */
+  /** Se règle sur l’appareil, en jouant les tableaux les plus chargés. Répond `false` s’il ne peut pas suivre. */
   async tune() {
     if (!this.layout) return true;
-    const able = await this.pace.tune([0, lerp(...this.bounds(1), 0.5)]);
+    const able = await this.pace.tune([0, lerp(...this.bounds(1), 0.5), lerp(...this.bounds(2), 0.5)]);
     this.rest();
     return able;
   }
@@ -276,10 +281,13 @@ export class Stage {
     this.scroll = window.scrollY;
   }
 
-  /** Lève le rideau. L’olive se pose sur sa branche dans `delay` secondes, et la dorure part de là. */
-  open(delay: number) {
+  /**
+   * Lève le rideau. L’olive se pose sur sa branche dans `delay` secondes, et la dorure part de là ;
+   * sans `delay`, l’enseigne est déjà dorée.
+   */
+  open(delay?: number) {
     this.scroll = window.scrollY;
-    if (this.layout !== null && this.scroll > this.viewport * 0.6) this.introStart = -INTRO;
+    if (delay === undefined) this.introStart = -INTRO;
     else {
       this.introStart = this.landing = this.time + delay;
       this.gatherFlakes(delay);
@@ -412,6 +420,13 @@ export class Stage {
     return !!l && s >= l.carte.top && s <= l.reserver.top - this.viewport;
   }
 
+  /** La page est immobile, sur l’un des tableaux les plus chargés : le moment de juger ce que l’appareil sait faire. */
+  private resting() {
+    if (Math.abs(this.velocity) > 0.02) return false;
+    const [from, to] = this.locate(this.scroll);
+    return from === to && (from === 0 || from === 2 || from === 3);
+  }
+
   /** Bornes de l’acte i en pixels de défilement. */
   private bounds(i: number): [number, number] {
     const l = this.layout!;
@@ -423,6 +438,23 @@ export class Stage {
   private progress(i: number, s: number) {
     const [start, end] = this.bounds(i);
     return clamp((s - start) / Math.max(end - start, 1), 0, 1);
+  }
+
+  /** De combien le texte d’une section est remonté, en hauteurs d’écran : négatif tant qu’il arrive, 0 quand il tient en place. */
+  private rise(name: SectionName, s: number) {
+    const { [name]: { top, height }, fin } = this.layout!;
+    // un panneau de texte a la hauteur de la dernière section : tout l’écran, barres du navigateur déduites
+    return (Math.min(0, s - top) + Math.max(0, s - (top + height - fin.height))) / this.viewport;
+  }
+
+  /** Écran en hauteur : le sujet est au-dessus du texte, et non à côté. */
+  private get tall() {
+    return this.aspect <= 1;
+  }
+
+  /** Sur un petit écran, le texte monte plus haut que `limit` : de combien prend-il la place du sujet ? */
+  private squeeze(name: SectionName, limit: number) {
+    return this.layout && this.tall ? Math.max(0, limit - Math.max(this.layout[name].text, 0.2)) : 0;
   }
 
   /** Cadre la zone (cx, cy) de l’enseigne sur `width` unités de large. */
@@ -446,15 +478,20 @@ export class Stage {
         out.target.set(0, 0, 0);
       }
       // on recule quand la largeur manque : le sujet garde sa place à côté (ou au-dessus) du texte
-      const tall = this.aspect < 1;
-      const back = Math.max(1, tall ? 1 / (this.aspect * 1.12) : 1.6 / this.aspect);
+      const { tall } = this;
+      const squeeze = this.squeeze(act.name, act.text);
+      const back = (Math.max(1, tall ? 1 / (this.aspect * 1.12) : 1.6 / this.aspect) * act.text) / (act.text - squeeze);
       out.position.sub(out.target).multiplyScalar(back).add(out.target);
       out.position.y -= STEP * i;
       out.target.y -= STEP * i;
       out.shiftX = tall ? 0 : act.side;
-      out.shiftY = tall ? -0.18 : 0;
+      out.shiftY = tall ? -0.18 - squeeze / 2 : 0;
+      // après le dernier décor, aucune chute : sur téléphone, il part avec la page, sans quoi le texte lui passerait dessus
+      if (tall && i === ACTS.length && this.layout) out.shiftY -= Math.max(0, this.rise(act.name, s));
     } else if (i === 5) {
-      this.frameSign(out, lerp(0.36, -0.1, k), lerp(2.95, 5.6, k), lerp(10.2, 10.8, k), lerp(5.4, 21.5, k), lerp(-0.34, -0.12, k), lerp(-0.7, 0.6, k), lerp(0.22, 0, k), lerp(0.02, -0.235, k));
+      const squeeze = this.squeeze("reserver", RESERVER_TEXT);
+      const back = RESERVER_TEXT / (RESERVER_TEXT - squeeze);
+      this.frameSign(out, lerp(0.36, -0.1, k), lerp(2.95, 5.6, k), lerp(10.2, 10.8, k) * back, lerp(5.4, 21.5, k) * back, lerp(-0.34, -0.12, k), lerp(-0.7, 0.6, k), lerp(0.22, 0, k), lerp(0.02, -0.235, k) - squeeze / 2);
     } else if (i === 6) {
       this.frameSign(out, lerp(0.5, -0.4, k), lerp(2.5, 5.2, k), lerp(8.7, 8.2, k), lerp(3.8, 16, k), lerp(0.42, 0.24, k), lerp(-0.5, 0.4, k), lerp(-0.36, 0, k), lerp(0.05, -0.26, k));
     } else {
@@ -517,8 +554,8 @@ export class Stage {
     olive.scale.setScalar(lerp(a.scale, b.scale, t));
   }
 
-  /** Place l’olive pour la position de défilement `s`. */
-  private updateOlive(s: number) {
+  /** Place l’olive pour la position de défilement `s`. `aside` : écart du décor `leaving` qu’elle est en train de quitter. */
+  private updateOlive(s: number, leaving: number, aside: number) {
     const l = this.layout!;
     const { sign, olive } = this;
     let attached = false;
@@ -550,6 +587,7 @@ export class Stage {
           out.rotation.set(p * 6, 0, p * 3);
           out.scale = 1;
         }
+        if (act === leaving) out.position.x += aside;
         out.position.y -= STEP * (act + 1);
       };
       const start = i < 0 ? 0 : this.bounds(i)[0];
@@ -585,6 +623,39 @@ export class Stage {
     olive.visible = !attached;
   }
 
+  /** En hauteur, le mot encore noir passe derrière « Venir », et sur un petit écran derrière « Réserver » : 1 = il doit s’effacer. */
+  private behindTitle(from: number, to: number, u: number) {
+    if (from > 5) return 1;
+    return Math.max(smoothstep(this.squeeze("reserver", RESERVER_TEXT), 0, 0.05), to > 5 ? smoothstep(u, 0.1, 0.6) : 0);
+  }
+
+  /** Le voile sombre derrière le texte du cadrage `i` : il le suit quand la page l’emporte. */
+  private veil(k: 0 | 1, i: number, s: number, weight: number) {
+    const zone = this.post.shades[k];
+    let amount = 0;
+    if (this.tall) {
+      if (i >= 1 && i <= 5) {
+        const { name, text } = i === 5 ? ({ name: "reserver", text: RESERVER_TEXT } as const) : ACTS[i - 1];
+        const rise = this.rise(name, s);
+        // la branche, elle, ne s’en va pas : quand « Réserver » lui passe dessus, l’ombre couvre tout le texte
+        const over = i === 5 ? smoothstep(rise, 0, 0.2) : 0;
+        amount = 0.86 + 0.08 * over;
+        zone.set(0.5, 0.12 + rise + 0.14 * over, 1.25, 0.46 + 0.16 * over + this.squeeze(name, text));
+      }
+    } else if (i === 1) {
+      amount = 0.78;
+      zone.set(0.26, 0.5 + this.rise("olivade", s), 0.36, 0.44);
+    } else if (i === 4) {
+      // les rubans arrivent aussi du côté du texte : ils sortent de la nuit juste après lui
+      amount = 0.88 * (1 - smoothstep(this.progress(3, s), 0.36, 0.5));
+      zone.set(0.16, 0.5 + this.rise("pates", s), 0.44, 0.42);
+    } else if (i === 6) {
+      amount = 0.9 * weight;
+      zone.set(0.78, 0.22, 0.42, 0.6);
+    }
+    this.post.shadeAmounts[k] = amount;
+  }
+
   private readonly loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
     if (!this.pace.due()) return;
@@ -592,7 +663,7 @@ export class Stage {
     this.last = now;
     if (document.hidden) return;
     // avant de dessiner : changer de qualité efface la toile
-    if (!this.covered(this.scroll)) this.pace.watch(raw, this.scroll, this.scroll < this.viewport * 0.1);
+    if (!this.covered(this.scroll)) this.pace.watch(raw, this.scroll, this.resting());
     this.render(clamp(raw, 1 / 240, 1 / 20));
   };
 
@@ -620,6 +691,12 @@ export class Stage {
 
     const [from, to, u] = this.locate(s);
     const w = smootherstep(u, 0, 1);
+    const moving = to !== from;
+    const { camera, shotA: a, shotB: b } = this;
+    this.shot(from, s, a);
+    if (moving) this.shot(to, s, b);
+    const shiftX = moving ? lerp(a.shiftX, b.shiftX, w) : a.shiftX;
+    const shiftY = moving ? lerp(a.shiftY, b.shiftY, w) : a.shiftY;
 
     // enseigne
     const { sign } = this;
@@ -627,24 +704,26 @@ export class Stage {
     sign.group.visible = finale || from === 0;
     sign.gild.value = finale ? 1 : intro;
     sign.gildWord.value = finale ? (to === 7 ? (from === 7 ? 1 : smoothstep(u, 0.12, 0.92)) : 0) : intro;
+    sign.sheen = finale && this.tall ? 1 - this.behindTitle(from, to, u) : 1;
     sign.guests.group.visible = finale;
     if (sign.group.visible) sign.update(frame);
 
-    // décors
+    // décors : pendant la chute, le regard passe d’un bord à l’autre ; chaque sujet, lui, reste du sien, loin du texte
     this.sets.forEach((set, i) => {
       if (!set) return;
       set.group.visible = !finale && (from === i + 1 || to === i + 1);
-      if (set.group.visible) set.update(this.progress(i, s), frame);
+      if (!set.group.visible) return;
+      const shot = from === i + 1 ? a : b;
+      set.group.position.x = ACTS[i].side ? (shot.shiftX - shiftX) * SPAN * this.aspect * shot.position.distanceTo(shot.target) : 0;
+      set.update(this.progress(i, s), frame);
     });
 
-    this.updateOlive(s);
+    // l’olive sort du décor qu’elle quitte par son ouverture, puis rejoint le milieu du chemin
+    this.updateOlive(s, from - 1, (this.sets[from - 1]?.group.position.x ?? 0) * (1 - smoothstep(u, 0.1, 0.45)));
     sign.guests.set(finale && this.landed && !(to === 7 && u > 0.25) && from !== 7 ? this.guests : 1);
 
     // caméra
-    const { camera, shotA: a, shotB: b } = this;
-    this.shot(from, s, a);
-    if (to !== from) {
-      this.shot(to, s, b);
+    if (moving) {
       a.position.lerp(b.position, w);
       a.target.lerp(b.target, w);
       // pendant la chute, le regard accompagne l’olive
@@ -654,8 +733,6 @@ export class Stage {
         a.target.y += shift;
         a.position.y += shift;
       }
-      a.shiftX = lerp(a.shiftX, b.shiftX, w);
-      a.shiftY = lerp(a.shiftY, b.shiftY, w);
     }
     const near = clamp(a.position.distanceTo(a.target) / 13, 0.6, 2.2);
     const previousY = camera.position.y;
@@ -664,7 +741,7 @@ export class Stage {
     camera.position.y += this.pointer.y * 0.3 * near + Math.sin(this.time * 0.29 + 2) * 0.04;
     camera.up.set(Math.sin(Math.PI * clamp(u, 0, 1)) * (from % 2 ? -0.045 : 0.045) * (finale ? 0 : 1), 1, 0);
     camera.lookAt(a.target);
-    camera.setViewOffset(this.width, this.height, -a.shiftX * this.width, -a.shiftY * this.height, this.width, this.height);
+    camera.setViewOffset(this.width, this.height, -shiftX * this.width, -shiftY * this.height, this.width, this.height);
     camera.updateMatrixWorld();
     this.fall = damp(this.fall, clamp((camera.position.y - previousY) / dt, -60, 60), 10, dt);
     sign.underside(camera.position.y < FLOOR_Y);
@@ -677,16 +754,11 @@ export class Stage {
     this.scene.environmentRotation.set(this.pointer.y * 0.25, this.pointer.x * 0.5, 0);
 
     const ambience = (i: number) => (i >= 1 && i <= 4 ? this.sets[i - 1]?.ambience : undefined) ?? NIGHT;
-    const center = { x: a.shiftX * 2, y: -a.shiftY * 2 };
+    const center = { x: shiftX * 2, y: -shiftY * 2 };
     this.post.exposure = this.backdrop.blend(ambience(from), ambience(to), w, center, this.aspect);
 
-    // voile derrière le texte : en bas sur téléphone ; sur grand écran, derrière la définition et les horaires
-    const tall = this.aspect < 1;
-    const veil = (i: number) => (tall ? (i >= 1 && i <= 5 ? 0.86 : 0) : i === 1 ? 0.78 : i === 6 ? 0.9 : 0);
-    this.post.shadeAmount = lerp(veil(from), veil(to), w);
-    if (tall) this.post.shade.set(0.5, 0.12, 1.25, 0.46);
-    else if (finale) this.post.shade.set(0.78, 0.22, 0.42, 0.6);
-    else this.post.shade.set(0.26, 0.5, 0.36, 0.44);
+    this.veil(0, from, s, 1 - w);
+    this.veil(1, moving ? to : 0, s, w);
 
     const amount = (i: number) => (i >= 1 && i <= 4 ? ACTS[i - 1].dust : 0.45);
     this.dust.update(camera.position, this.time, this.fall, SPAN / (this.height * this.pixelRatio), lerp(amount(from), amount(to), w) * (finale ? 1 : clamp(intro * 1.5, 0, 1)));
@@ -699,7 +771,8 @@ export class Stage {
     cancelAnimationFrame(this.raf);
   }
 
-  dispose() {
+  /** Libère tout. `release` rend aussi sa mémoire à la carte graphique : la toile ne pourra plus resservir. */
+  dispose(release = !this.canvas.isConnected) {
     this.disposed = true;
     this.stop();
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
@@ -712,5 +785,6 @@ export class Stage {
     this.gold.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
+    if (release && !this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
   }
 }

@@ -54,3 +54,7 @@
 .particuliers strong {
   color: var(--or-clair);
 }
+
+.plage {
+  white-space: nowrap;
+}

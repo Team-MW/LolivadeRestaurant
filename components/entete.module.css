@@ -6,7 +6,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  padding: 1.25rem var(--marge);
+  height: var(--entete);
+  padding: 0 var(--marge);
   color: var(--or);
   pointer-events: none;
 }
@@ -21,7 +22,7 @@
   position: absolute;
   inset: 0 0 -2rem;
   z-index: -1;
-  background: linear-gradient(var(--laque) 45%, rgb(6 8 20 / 0.72) 72%, transparent);
+  background: linear-gradient(var(--laque) 45%, color-mix(in srgb, var(--laque) 72%, transparent) 72%, transparent);
   opacity: 0;
   transition: opacity 0.35s;
 }
@@ -111,12 +112,15 @@
   text-decoration-color: currentColor;
 }
 
+/* Sans JavaScript, le bandeau ne peut pas changer d’encre : il reste en haut de la page */
+@media (scripting: none) {
+  .entete {
+    position: absolute;
+  }
+}
+
 /* Téléphone couché : peu de hauteur */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
-  .entete {
-    padding-block: 0.75rem;
-  }
-
   .entete::before {
     bottom: -0.75rem;
   }
@@ -126,10 +130,11 @@
   }
 }
 
-@media (max-width: 760px) {
+/* Téléphone debout */
+@media (max-width: 760px) and (max-aspect-ratio: 1/1), (max-width: 559px) {
   .entete {
     justify-content: center;
-    padding-block: calc(0.7rem + env(safe-area-inset-top)) 0.7rem;
+    padding-top: env(safe-area-inset-top);
   }
 
   .logo svg {

@@ -7,10 +7,10 @@ import { Reservation } from "./reservation";
 export function Reserver() {
   return (
     <section id="reserver" className={styles.reserver} data-fond="nuit">
-      <div className={styles.panneau}>
+      <div className={styles.panneau} data-panneau="">
         <Decor nom="reserver" />
         <div className={styles.texte}>
-          <Titre em={4.45}>{textes.reserver.titre}</Titre>
+          <Titre em={textes.reserver.em}>{textes.reserver.titre}</Titre>
           <Reservation />
         </div>
       </div>

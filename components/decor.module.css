@@ -3,12 +3,23 @@
   position: absolute;
   inset: 0;
   z-index: -1;
+  /* d’une image à l’autre, on passe par la nuit */
+  -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+  mask: linear-gradient(transparent, #000 16%, #000 84%, transparent);
 }
 
+/* `--calage` : la hauteur qui doit tomber juste, celle du pied de l’enseigne par exemple */
 .decor img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% var(--calage, 50%);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .decor img {
+    object-position: 50% var(--calage, 25%);
+  }
 }
 
 :global(html[data-scene="fixe"]) .decor {

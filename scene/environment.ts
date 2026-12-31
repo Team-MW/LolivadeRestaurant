@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /**
- * L’éclairage de la devanture, la nuit : une pièce bleu-noir, quelques panneaux chauds.
+ * L’éclairage de la devanture, la nuit : une pièce noire, quelques panneaux chauds.
  * Tout l’or du site n’est « éclairé » que par ce que cette pièce lui renvoie.
  */
 export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -17,7 +17,7 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
         varying vec3 vP;
         void main(){
           float up = vP.y * .5 + .5;
-          vec3 low = vec3(.010, .010, .022), mid = vec3(.020, .026, .060), high = vec3(.055, .060, .095);
+          vec3 low = vec3(.0115, .0109, .0100), mid = vec3(.0290, .0270, .0248), high = vec3(.0645, .0610, .0560);
           vec3 c = mix(low, mid, smoothstep(.1, .5, up));
           c = mix(c, high, smoothstep(.5, 1., up));
           // derrière la caméra : une lueur chaude et douce, vue par les faces planes des lettres
@@ -44,7 +44,7 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
   panel(1.1, 12, [14, 4, 7], 0xffe9c9, 11); // tube vertical droit
   panel(9, 1.2, [6, -9, 9], 0xff9d4d, 3.2); // rappel ambré, bas
   panel(5, 7, [13, 9, 8], 0xffd9a0, 3.4); // débouche le côté droit
-  panel(7, 7, [12, 7, -10], 0x5c78c8, 1.6); // ciel de nuit
+  panel(7, 7, [12, 7, -10], 0x7e7b76, 1.6); // contre-jour discret
   panel(1.4, 1.4, [3, 10, 11], 0xffffff, 34); // éclat ponctuel, comme le reflet du spot sur l’enseigne
   panel(0.9, 0.9, [-9, 6, 11], 0xfff1d6, 30);
 

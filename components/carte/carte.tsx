@@ -14,7 +14,7 @@ export function Carte({ seule = false }: { seule?: boolean }) {
         <div className={styles.lueur} />
       </div>
       <div className={styles.tete} id="titre-carte">
-        <Titre as={seule ? "h1" : "h2"} em={4.35} ton="encre">
+        <Titre as={seule ? "h1" : "h2"} em={textes.carte.em} ton="encre">
           {textes.carte.titre}
         </Titre>
         {exemple && <p className={styles.exemple}>{textes.carte.exemple}</p>}

@@ -5,7 +5,7 @@
  * Un champ laissé vide ("") s’affiche « à compléter » ou disparaît du site : rien n’est inventé.
  */
 
-/** Un service : heure d’ouverture, heure de fermeture. */
+/** Un service : heure d’ouverture, heure de fermeture. Minuit s’écrit "00:00", une heure du matin "01:00". */
 export type Service = [debut: string, fin: string];
 
 export interface Horaire {
@@ -14,11 +14,14 @@ export interface Horaire {
   services: Service[];
 }
 
-/** Un jour férié ou exceptionnel. Il s’affiche quelques jours avant, puis disparaît tout seul. */
+/** Un jour férié, une fermeture ou des congés. Il s’affiche quelques jours avant, puis disparaît tout seul. */
 export interface JourParticulier {
   /** Année-mois-jour. */
   date: string;
+  /** Dernier jour, pour des congés de plusieurs jours. Facultatif. */
+  jusquAu?: string;
   nom: string;
+  /** Liste vide = fermé. */
   services: Service[];
   /** Horaires pas encore sûrs : le site invite à téléphoner. */
   aConfirmer?: boolean;
@@ -52,6 +55,7 @@ export const restaurant = {
     { jour: "Dimanche", services: [] },
   ] as Horaire[],
 
+  // Congés : { date: "2027-08-02", jusquAu: "2027-08-15", nom: "Congés d’été", services: [] },
   joursParticuliers: [
     { date: "2026-12-31", nom: "Réveillon de la Saint-Sylvestre", services: [MIDI, ["19:00", "23:30"]] },
     { date: "2027-01-01", nom: "Jour de l’An", services: [MIDI, ["19:00", "23:30"]], aConfirmer: true },
@@ -75,6 +79,7 @@ export const restaurant = {
   /** Mentions légales (obligatoires en France pour un site professionnel). */
   legal: {
     raisonSociale: "",
+    siege: "", // adresse du siège de la société : ce n’est pas toujours celle du restaurant
     formeEtCapital: "", // ex. "SARL au capital de 10 000 €"
     siret: "",
     tva: "",

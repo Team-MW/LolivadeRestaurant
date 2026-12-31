@@ -56,6 +56,12 @@
   opacity: 0;
 }
 
+/* …se tait pour les lecteurs d’écran… */
+:global(html[data-posee]) .chargement {
+  visibility: hidden;
+  transition: visibility 0s 0.7s;
+}
+
 /* …et l’olive passe le relais à celle de la scène */
 :global(html[data-posee]) .olive {
   opacity: 0;

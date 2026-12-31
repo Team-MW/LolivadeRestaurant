@@ -23,6 +23,15 @@ vec2 lireRelief(vec3 q, float d){
 }
 `;
 
+// « centroid » : sur une tranche plus fine qu’un pixel, on lit la valeur sur la matière et non à côté, sinon l’arête pétille
+const VARYINGS = /* glsl */ `
+centroid varying vec2 vCoupe; // en travers du ruban, puis dans son épaisseur
+centroid varying vec3 vFace, vBord;
+centroid varying vec4 vNid; // position dans le repère de la fourchette, puis appartenance au nid
+varying vec4 vTeinte;
+varying float vFond;
+`;
+
 const SOMMETS = /* glsl */ `
 uniform highp sampler2D uNid, uLibre;
 uniform float uTheta, uTemps, uRelache, uForme;
@@ -30,12 +39,7 @@ attribute vec4 iRuban;  // ligne, demi-largeur, longueur, graine
 attribute vec4 iPose;   // angle du contact, début, tours, part enroulée
 attribute vec4 iTeinte; // couleur, satin
 attribute vec2 iBrin;   // place dans la mèche, puis 1 s’il tient l’olive
-varying vec2 vCoupe;
-varying vec3 vFace, vBord;
-varying vec4 vTeinte;
-varying vec4 vNid; // position dans le repère de la fourchette, puis appartenance au nid
-varying float vFond;
-
+${VARYINGS}
 vec3 enCartesien(float phi, vec3 c){
   float s = sin(phi), k = cos(phi);
   return vec3(c.x * s + c.y * k, c.z, c.x * k - c.y * s);
@@ -84,15 +88,43 @@ float ventre(float lon, float haut, float bas){
   return r;
 }
 
-// Un brin sans tension : il quitte son point d’attache par la tangente et retombe en s’évasant, comme une jupe
-void pendre(vec3 p, vec3 t, vec3 n, float phi, float u, out vec3 P, out vec3 T, out vec3 N){
+// Là où le brin quitte le nid, et à quel point le fil est encore tendu
+struct Attache { vec3 p, t, n; float phi, tendu; };
+
+// Sans tension, il quitte son attache par la tangente et retombe en s’évasant, comme une jupe
+void pendre(Attache a, float u, out vec3 P, out vec3 T, out vec3 N){
   float rayon = .28 + .2 * iBrin.x, e = exp(-u / rayon);
-  vec3 dehors = normalize(n - BAS * dot(n, BAS));
+  vec3 dehors = normalize(a.n - BAS * dot(a.n, BAS));
   vec3 chute = BAS + dehors * .22;
   vec2 onde = .1 * smoothstep(.3, 3., u) * vec2(sin(u * 1.7 + iRuban.w - uTemps * .5), sin(u * 2.3 + iRuban.w * 1.7 - uTemps * .4));
-  P = p + t * (rayon * (1. - e) + onde.x) + chute * (u - rayon * (1. - e)) + dehors * onde.y;
-  T = normalize(t * (e + onde.x * .6) + chute * (1. - e) + dehors * .23 * smoothstep(.3, 3., u) * cos(u * 2.3 + iRuban.w * 1.7 - uTemps * .4));
-  N = tourner(versNous(n, u, phi), BAS, smoothstep(0., 1.6, u) * .8 * sin(u * .9 + iRuban.w - uTemps * .3));
+  P = a.p + a.t * (rayon * (1. - e) + onde.x) + chute * (u - rayon * (1. - e)) + dehors * onde.y;
+  T = normalize(a.t * (e + onde.x * .6) + chute * (1. - e) + dehors * .23 * smoothstep(.3, 3., u) * cos(u * 2.3 + iRuban.w * 1.7 - uTemps * .4));
+  N = tourner(versNous(a.n, u, a.phi), BAS, smoothstep(0., 1.6, u) * .8 * sin(u * .9 + iRuban.w - uTemps * .3));
+  // au dénouement, il glisse par-dessus le nid au lieu de le traverser
+  if (uRelache > 0.) {
+    float r = length(P.xz);
+    float haut = atan(a.p.y - NID_CENTRE, length(a.p.xz)), bas = max(atan(P.y - NID_CENTRE, r), -1.);
+    float manque = ventre(atan(P.x, P.z) - uTheta, haut, bas) + .04 + .07 * iBrin.x - r;
+    P.xz += P.xz / r * .5 * (manque + sqrt(manque * manque + .004)) * smoothstep(0., .25, u) * (1. - smoothstep(.4, .6, uRelache));
+  }
+}
+
+// Le brin libre, à la distance u de son attache : tant qu’il est long il suit sa grande courbe, puis sa fin retombe
+void brinLibre(Attache a, float u, out vec3 P, out vec3 T, out vec3 N){
+  pendre(a, u, P, T, N);
+  if (a.tendu <= 0.) return;
+  vec3 ecartT = a.t - enCartesien(a.phi, lireLibre(0., 1));
+  vec3 ecartN = a.n - enCartesien(a.phi, lireLibre(0., 2));
+  float amorti = exp(-u / .8);
+  float phase = u * .85 - uTemps * .55 + iRuban.w;
+  float onde = smoothstep(.4, 6., u) * .16;
+  vec3 L = a.p + enCartesien(a.phi, lireLibre(u, 0)) + ecartT * .8 * (1. - amorti);
+  vec3 M = enCartesien(a.phi, lireLibre(u, 1)) + ecartT * amorti;
+  L.y += onde * sin(phase);
+  M.y += onde * .85 * cos(phase);
+  P = mix(P, L, a.tendu);
+  T = mix(T, M, a.tendu);
+  N = mix(N, enCartesien(a.phi, lireLibre(u, 2)) + ecartN * amorti, a.tendu);
 }
 `;
 
@@ -115,40 +147,31 @@ float hl = iRuban.y;
   if (s > w) {
     float x = max(w, 0.) * DERNIER;
     vec4 c = anneau(x);
-    float fini = max(0., uTheta - iPose.y - iPose.z);
     float phi = w < 0. ? iPose.x : c.w;
-    vec3 contact = vec3(length(c.xz) * sin(phi), c.y, length(c.xz) * cos(phi));
-    vec3 tC = tangente(x), nC = face(x, phi);
-    tC = enCartesien(phi - c.w, vec3(tC.z, tC.x, tC.y));
-    float u = (s - w) * iRuban.z;
-    vec3 P, T, N;
-    pendre(contact, tC, nC, phi, u, P, T, N);
-    // au dénouement, le brin glisse par-dessus le nid au lieu de le traverser
-    if (uRelache > 0.) {
-      float r = length(P.xz);
-      float haut = atan(contact.y - NID_CENTRE, length(contact.xz)), bas = max(atan(P.y - NID_CENTRE, r), -1.);
-      float manque = ventre(atan(P.x, P.z) - uTheta, haut, bas) + .04 + .07 * iBrin.x - r;
-      P.xz += P.xz / r * .5 * (manque + sqrt(manque * manque + .004)) * smoothstep(0., .25, u) * (1. - smoothstep(.4, .6, uRelache));
-    }
+    vec3 t = tangente(x);
+    Attache attache;
+    attache.p = vec3(length(c.xz) * sin(phi), c.y, length(c.xz) * cos(phi));
+    attache.t = enCartesien(phi - c.w, vec3(t.z, t.x, t.y));
+    attache.n = face(x, phi);
+    attache.phi = phi;
+    attache.tendu = uRelache > 0. ? 0. : smoothstep(1.5, 6., (1. - max(w, 0.)) * iRuban.z);
 
-    // tant qu’il est long, le fil est tendu : il suit sa grande courbe ; la fin du brin, elle, retombe
-    float tendu = uRelache > 0. ? 0. : smoothstep(1.5, 6., (1. - max(w, 0.)) * iRuban.z);
-    if (tendu > 0.) {
-      vec3 ecartT = tC - enCartesien(phi, lireLibre(0., 1));
-      vec3 ecartN = nC - enCartesien(phi, lireLibre(0., 2));
-      float amorti = exp(-u / .8);
-      float phase = u * .85 - uTemps * .55 + iRuban.w;
-      float onde = smoothstep(.4, 6., u) * .16;
-      vec3 L = contact + enCartesien(phi, lireLibre(u, 0)) + ecartT * .8 * (1. - amorti);
-      vec3 M = enCartesien(phi, lireLibre(u, 1)) + ecartT * amorti;
-      L.y += onde * sin(phase);
-      M.y += onde * .85 * cos(phase);
-      P = mix(P, L, tendu);
-      T = mix(T, M, tendu);
-      N = mix(N, enCartesien(phi, lireLibre(u, 2)) + ecartN * amorti, tendu);
+    vec3 P, T, N;
+    float u = (s - w) * iRuban.z;
+    brinLibre(attache, u, P, T, N);
+
+    // le bout du ruban a sa forme à lui dans la mèche qui pend : il la prend en se posant, et la garde en s’en allant
+    float pose = 0.;
+    if (s > iPose.w) {
+      float fini = max(0., uTheta - iPose.y - iPose.z), debut = (iPose.w - w) * iRuban.z;
+      pose = uRelache > 0. ? smoothstep(.14, 0., iPose.w - w) : smoothstep(0., 1., max(fini / 1.9, uForme));
+      if (debut > 0. && pose > 0.) {
+        vec3 P0, T0, N0;
+        brinLibre(attache, debut, P0, T0, N0);
+        rP += P0 - anneau(iPose.w * DERNIER).xyz;
+        pose *= smoothstep(0., debut + 1e-3, u - debut);
+      }
     }
-    // une fois posé, le bout libre vient prendre sa place dans la mèche qui pend
-    float pose = s <= iPose.w ? 0. : uRelache > 0. ? smoothstep(.14, 0., iPose.w - w) : smoothstep(0., 1., max(fini / 1.9, uForme));
     rP = mix(P, rP, pose);
     rT = mix(T, rT, pose);
     rN = mix(N, versNous(rN, (s - iPose.w) * iRuban.z, phi), pose);
@@ -186,11 +209,7 @@ float hl = iRuban.y;
 const CREUX = /* glsl */ `
 uniform float uForme;
 uniform mat3 uVersNid;
-varying vec2 vCoupe;
-varying vec3 vFace, vBord;
-varying vec4 vTeinte;
-varying vec4 vNid;
-varying float vFond;
+${VARYINGS}
 // Ce qui dépasse autour du point, puis ce que croise le reflet : l’or ne s’assombrit que s’il réfléchit de l’or
 float creux(vec3 reflet){
   vec3 q = vNid.xyz - vec3(0., NID_CENTRE, 0.);
@@ -202,7 +221,9 @@ float creux(vec3 reflet){
   c += clamp((lireRelief(a, da).x - da) / .05, 0., 1.) * .4 + clamp((lireRelief(b, db).x - db) / .08, 0., 1.) * .3;
   // un sillon de chaque côté du ruban : il suffit tant que le nid se forme, et détache les bouts qui pendent
   float sillon = smoothstep(.4, 1., abs(vCoupe.x)) * mix(.45, .3, uForme);
-  return max(sillon, min(c, 1.) * uForme * vNid.w);
+  // dans le nid, la tranche fait face à sa voisine : elle reste dans l’ombre
+  float tranche = (1. - smoothstep(.9, 1., abs(vCoupe.y))) * .9;
+  return max(sillon, max(min(c, 1.), tranche) * uForme * vNid.w);
 }
 `;
 

@@ -1,7 +1,14 @@
-/** Les textes du site. \u00a0 et \u202f sont des espaces insécables (typographie française). */
+/**
+ * LES TEXTES DU SITE
+ *
+ * \u00a0 est une espace insécable (typographie française).
+ * `em` : largeur du titre dessiné, pour qu’il remplisse sa colonne dès le premier affichage. Si vous changez un titre,
+ * laissez-la telle quelle : le site la remesure tout seul.
+ */
 export const textes = {
   titreSite: "L’Olivade, restaurant et pizzeria à Blagnac",
-  description: "Pizzas, grillades et pâtes à Blagnac, 5 avenue Léonard de Vinci. Ouvert midi et soir, du lundi au samedi. Réservation au 05 61 71 40 00.",
+  /** Pour Google et les partages ; l’adresse et le téléphone de restaurant.ts s’y ajoutent. */
+  description: "Pizzas, grillades et pâtes à Blagnac",
 
   enseigne: {
     invitation: "Suivez l’olive",
@@ -9,6 +16,7 @@ export const textes = {
 
   olivade: {
     titre: "Olivade",
+    em: 3.81,
     nature: "nom féminin",
     sens: "La cueillette des olives.",
     maison: "Ici, tout ce qui vient après\u00a0: une pizza qui sort du four, une viande sur le gril, un plat de pâtes.",
@@ -40,16 +48,19 @@ export const textes = {
 
   carte: {
     titre: "La Carte",
+    em: 4.35,
     exemple: "Carte d’exemple\u00a0: ces plats sont à remplacer par les vôtres.",
   },
 
   reserver: {
     titre: "Réserver",
+    em: 4.45,
     parTelephone: "Il n’y a plus qu’à le dire au téléphone.",
     parEcrit: "La table est à vous dès que le restaurant vous a répondu.",
   },
 
   venir: {
     titre: "Venir",
+    em: 2.75,
   },
 } as const;

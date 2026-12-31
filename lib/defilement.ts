@@ -23,3 +23,8 @@ export function allerA(ancre: string) {
   }
   return true;
 }
+
+/** Arrête l’élan sur place : la page suivante s’ouvre en haut, sans glisser. */
+export function figer() {
+  lenis?.scrollTo(window.scrollY, { immediate: true, force: true });
+}

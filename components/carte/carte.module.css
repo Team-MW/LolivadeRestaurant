@@ -3,38 +3,76 @@
   z-index: 2;
   /* le bord déchiré mord sur la section précédente */
   margin-top: -46px;
-  padding: clamp(6.5rem, 13vw, 11rem) var(--marge) clamp(6rem, 11vw, 10rem);
+  padding: calc(var(--entete) + clamp(2.6rem, 5.6vw, 5.25rem)) var(--marge) clamp(6rem, 11vw, 10rem);
   color: var(--encre);
 }
 
-/* La feuille d’or : bords déchirés en haut et en bas, comme une feuille posée à la main */
+/*
+ * La feuille d’or, posée à la main : bords déchirés en haut et en bas.
+ * Seules ces deux bandes passent par un masque. Sur toute la feuille, il serait recalculé à chaque image du défilement.
+ */
 .feuille {
   --dechirure: 46px;
+  --carreau: clamp(34rem, 62vw, 62rem);
   position: absolute;
   inset: 0;
   z-index: -1;
+  padding-block: var(--dechirure);
   background:
     linear-gradient(transparent 12rem, rgb(214 184 119 / 0.42) 34rem),
-    var(--or) image-set(url("../../assets/textures/feuille.avif") type("image/avif"), url("../../assets/textures/feuille.webp") type("image/webp")) 50% 0 / clamp(34rem, 62vw, 62rem);
+    var(--or) image-set(url("../../assets/textures/feuille.avif") type("image/avif"), url("../../assets/textures/feuille.webp") type("image/webp")) 50% 0 / var(--carreau);
+  background-origin: border-box;
+  background-clip: content-box;
+}
+
+.feuille::before,
+.feuille::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+}
+
+/* Chaque bande prolonge la lueur là où celle-ci s’arrête */
+.feuille::before {
+  top: 0;
+  height: calc(var(--dechirure) + 1px);
+  background:
+    radial-gradient(75vw 70vh at 22% calc(8vh + var(--dechirure)), rgb(255 243 186 / 0.32), transparent 70%),
+    var(--or) image-set(url("../../assets/textures/feuille.avif") type("image/avif"), url("../../assets/textures/feuille.webp") type("image/webp")) 50% 0 / var(--carreau);
   -webkit-mask:
     url("../../assets/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
-    url("../../assets/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
-    linear-gradient(#000 0 0) 50% 50% / 100% calc(100% - 2 * var(--dechirure) + 2px) no-repeat;
+    linear-gradient(#000 0 0) 0 100% / 100% 2px no-repeat;
   mask:
     url("../../assets/textures/dechirure-haut.svg") 50% 0 / 1600px var(--dechirure) repeat-x,
+    linear-gradient(#000 0 0) 0 100% / 100% 2px no-repeat;
+}
+
+/* …et celle du bas se fond dans la feuille, dont les carreaux sont calés sur le haut */
+.feuille::after {
+  bottom: 0;
+  height: 14rem;
+  background:
+    radial-gradient(90vw 80vh at 92% 4vh, rgb(186 108 0 / 0.28), transparent 72%) 0 100% / 100% var(--dechirure) no-repeat,
+    linear-gradient(rgb(214 184 119 / 0.42) 0 0),
+    var(--or) image-set(url("../../assets/textures/feuille.avif") type("image/avif"), url("../../assets/textures/feuille.webp") type("image/webp")) 50% 100% / var(--carreau);
+  -webkit-mask:
     url("../../assets/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
-    linear-gradient(#000 0 0) 50% 50% / 100% calc(100% - 2 * var(--dechirure) + 2px) no-repeat;
+    linear-gradient(transparent, #000 8rem) 0 0 / 100% calc(100% - var(--dechirure) + 1px) no-repeat;
+  mask:
+    url("../../assets/textures/dechirure-bas.svg") 50% 100% / 1600px var(--dechirure) repeat-x,
+    linear-gradient(transparent, #000 8rem) 0 0 / 100% calc(100% - var(--dechirure) + 1px) no-repeat;
 }
 
 /* La lumière ne bouge pas : c’est la feuille qui défile dessous, comme un vrai métal */
 .lueur {
   position: sticky;
   top: 0;
+  z-index: 1;
   height: 100vh;
+  max-height: 100%;
   background:
-    radial-gradient(75vw 70vh at 22% 8%, rgb(255 240 196 / 0.75), transparent 70%),
-    radial-gradient(90vw 80vh at 92% 104%, rgb(112 74 18 / 0.6), transparent 72%);
-  mix-blend-mode: soft-light;
+    radial-gradient(75vw 70vh at 22% 8vh, rgb(255 243 186 / 0.32), transparent 70%),
+    radial-gradient(90vw 80vh at 92% 104vh, rgb(186 108 0 / 0.28), transparent 72%);
 }
 
 .tete {
@@ -58,7 +96,7 @@
 
 .familles ul {
   position: sticky;
-  top: 9rem;
+  top: calc(var(--entete) + 3.25rem);
   display: grid;
   gap: 0.15rem;
   justify-items: start;
@@ -71,6 +109,11 @@
   min-height: 2.75rem;
   font: 600 1.5rem / 1.2 var(--serif);
   transition: translate 0.45s var(--courbe);
+}
+
+/* sur la feuille d’or, un contour doré ne se verrait pas */
+.familles a:focus-visible {
+  outline-color: var(--encre);
 }
 
 .repere {
@@ -108,7 +151,7 @@
 }
 
 .famille {
-  scroll-margin-top: 8.5rem;
+  scroll-margin-top: calc(var(--entete) + 2.75rem);
 }
 
 .famille + .famille {
@@ -128,12 +171,12 @@
   gap: 0 2rem;
   align-items: baseline;
   padding: 1.05rem 0 1.15rem;
-  border-top: 1px solid rgb(9 11 22 / 0.32);
+  border-top: 1px solid color-mix(in srgb, var(--encre) 32%, transparent);
   transition: color 0.12s;
 }
 
 .plat:last-child {
-  border-bottom: 1px solid rgb(9 11 22 / 0.32);
+  border-bottom: 1px solid color-mix(in srgb, var(--encre) 32%, transparent);
 }
 
 /* le plat survolé passe en négatif : or sur laque, comme l’enseigne */
@@ -209,7 +252,7 @@
 
   .familles {
     position: sticky;
-    top: calc(3.9rem + env(safe-area-inset-top));
+    top: var(--entete);
     z-index: 3;
     margin-inline: calc(-1 * var(--marge));
     background: var(--laque);
@@ -229,6 +272,11 @@
     font-size: clamp(1.125rem, 4.9vw, 1.5rem);
   }
 
+  .familles a:focus-visible {
+    outline-color: var(--or-clair);
+    outline-offset: -3px;
+  }
+
   .familles a[aria-current] {
     translate: none;
     text-decoration: underline 2px;
@@ -240,7 +288,7 @@
   }
 
   .famille {
-    scroll-margin-top: 9rem;
+    scroll-margin-top: calc(var(--entete) + 5.1rem);
   }
 
   .plat {

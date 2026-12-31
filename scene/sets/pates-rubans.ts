@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { seeded } from "../random";
-import { enroulerLeNid, orienter, TAU, type Brin, type Meche, type Relief } from "./pates-nid";
+import { enroulerLeNid, type Brin, type Relief } from "./pates-depot";
+import { TAU, type Meche } from "./pates-nid";
 
 const { smoothstep, clamp, degToRad } = THREE.MathUtils;
 
@@ -12,6 +13,25 @@ const CASES = 128;
 function versCylindre(angle: number, v: THREE.Vector3, out: THREE.Vector3) {
   const s = Math.sin(angle), k = Math.cos(angle);
   return out.set(v.x * s + v.z * k, v.x * k - v.z * s, v.y);
+}
+
+/**
+ * Oriente un ruban le long d’un chemin : la face est transportée sans vrille, puis se couche
+ * dans le sens des courbures. Un ruban plat plie sur sa face, jamais sur sa tranche.
+ */
+function orienter(points: THREE.Vector3[], depart: THREE.Vector3, souplesse: number): THREE.Vector3[] {
+  const avant = new THREE.Vector3(), apres = new THREE.Vector3(), tangente = new THREE.Vector3();
+  const n = depart.clone();
+  return points.map((p, i) => {
+    apres.subVectors(points[Math.min(i + 1, points.length - 1)], p).normalize();
+    avant.subVectors(p, points[Math.max(i - 1, 0)]).normalize();
+    if (i === 0) avant.copy(apres);
+    if (i === points.length - 1) apres.copy(avant);
+    tangente.addVectors(avant, apres).normalize();
+    n.addScaledVector(avant.sub(apres), souplesse);
+    n.addScaledVector(tangente, -n.dot(tangente)).normalize();
+    return n.clone();
+  });
 }
 
 /** Chemin commun d’une mèche avant l’enroulement, depuis son point de contact : une grande courbe calme. */

@@ -63,19 +63,21 @@ mat3 aboutZ(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0., -s,c,0.,
 float aspect(){ return projectionMatrix[1][1] / projectionMatrix[0][0]; }
 vec2 onScreen(vec3 at){ vec4 clip = projectionMatrix * modelViewMatrix * vec4(at, 1.); return clip.xy / clip.w; }
 
-// 0 derrière le texte (un rectangle aux coins ronds), 1 vers les bords du cadre ; l’en-tête garde aussi un peu de nuit
+// 0 derrière le texte (un rectangle aux coins ronds), 1 vers les bords du cadre
 float margin(vec2 screen){
   vec2 d = (screen - uCalm.xy) / uCalm.zw;
   d *= d;
-  return smoothstep(1., 1.55, pow(dot(d, d), .25)) * (1. - .75 * smoothstep(.72, .97, screen.y));
+  return smoothstep(1., 1.55, pow(dot(d, d), .25));
 }
+// l’en-tête garde sa nuit : l’adresse et le menu se lisent par-dessus la pluie
+float header(vec2 screen){ return 1. - .88 * smoothstep(.62, .85, screen.y); }
 
 // ce qu’on verrait à travers la feuille : le dégradé de scene/backdrop.ts, lueur centrée sur le sujet, et l’aura
-vec3 nightAt(vec3 at){
-  vec2 screen = onScreen(at), d = (screen + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) * vec2(aspect(), 1.);
+vec3 nightAt(vec3 at, vec2 screen){
+  vec2 d = (screen + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) * vec2(aspect(), 1.);
   vec3 eye = cameraPosition - modelMatrix[3].xyz;
   vec3 behind = mix(eye, at, (eye.z - uOlive.z + AURA_BACK) / (eye.z - at.z));
-  return mix(uBottom, uTop, smoothstep(-1.1, 1.1, screen.y)) + uGlow * exp(-dot(d, d) * 1.5)
+  return mix(uBottom, uTop, smoothstep(-1.1, 1.1, screen.y)) + uGlow * exp(-dot(d, d) * 3.4)
     + auraAt(behind.xy - uOlive.xy) * step(uOlive.z - AURA_BACK, at.z);
 }
 
@@ -96,11 +98,13 @@ Fall fall(float weight){
   float lift = mix(1.4, 2.6, r.x) * mix(.25, 1., leaf);
   float run = fract(aPlace.y + (uTime * pace - (uP + uRush * .1) * lift) / span);
   float inside = smoothstep(0., .07, run) * (1. - smoothstep(.93, 1., run));
-  at.y += span * (.5 - run);
+  float height = span * (.5 - run);
+  at.y += height;
 
-  // arrivée : les feuilles entrent par le haut, derrière l’olive ; le lointain scintille déjà quand elle perce la nuit
-  float before = (1. - clamp((uP - .015 - s.y * .08) / .15, 0., 1.)) * (1. - far);
-  at.y += (span + max(eye.y - eye.z * SLOPE, 0.)) * before * before;
+  // arrivée : chaque feuille part de juste au-dessus du cadre, derrière l’olive, et n’a que sa hauteur à parcourir ;
+  // le lointain, lui, scintille déjà quand elle perce la nuit
+  float before = (1. - clamp((uP - .015 - s.y * .07) / .17, 0., 1.)) * (1. - far);
+  at.y += (max(field.y + 1.2 - height, 0.) + max(eye.y - eye.z * SLOPE, 0.)) * before * before;
   // départ : chacune à son heure, elle accélère et s’éteint ; la caméra plonge avec l’olive et les laisse derrière elle
   float gone = clamp((uP - .74 - s.z * .1) / .15, 0., 1.);
   at.y -= gone * gone * mix(1.2, 4., r.x);
@@ -141,7 +145,7 @@ Fall fall(float weight){
   // une feuille qui plane offre sa face au ciel, où sont les lampes : c’est de là que vient l’éclat
   float bask = -.34 * leaf + sin(uTime * mix(.35, .7, r.y) + r.z * TAU) * .24 * leaf - gust * .3;
   // jamais à l’horizontale : une feuille couchée dessine une bouche, une olive couchée un visage
-  float heading = (r.x - .5) * mix(1.5, 1.1, close) + step(.5, r.w) * 3.14159 * leaf;
+  float heading = (r.x - .5) * mix(1.3, 1.1, close) + step(.5, r.w) * 3.14159 * leaf;
   heading += (cos(a) * .3 - gust * .3 - uPointer.x * .25) * leaf;
   f.turn = aboutX(bask) * aboutZ(heading) * aboutX(pitch) * aboutY(spin);
 
@@ -150,9 +154,10 @@ Fall fall(float weight){
   f.light = seen * mix(1., .4, smoothstep(1.1, 2.6, aPlace.z)) * f.here;
   // la lumière vient d’en haut, et toutes les feuilles ne sont pas au même jour
   f.light *= mix(.55, 1.1, smoothstep(-1.1, .6, screen.y)) * mix(.65, 1.2, r.y);
-  // derrière le texte, plus rien : une feuille éteinte se retire tout à fait, plutôt que d’y traîner son ombre
+  // derrière le texte, plus rien : une feuille éteinte se retire tout à fait, plutôt que d’y traîner son ombre ;
+  // les plus proches, translucides, savent s’effacer sans rétrécir
   float called = aPlace.z < .75 ? 1. : step(r.z, uDensity);
-  f.size = aPlace.w * called * inside * smoothstep(0., .16, seen) * mix(smoothstep(0., .03, uP), 1., far) * (1. - smoothstep(.9, 1., gone));
+  f.size = aPlace.w * called * inside * max(smoothstep(0., .16, seen), close) * mix(smoothstep(0., .03, uP), 1., far) * (1. - smoothstep(.9, 1., gone));
   f.at = at;
   return f;
 }
@@ -177,11 +182,12 @@ interface Graft {
 const GILT = "vec3(1.5, .91, .26)";
 /**
  * L’or dans la nuit n’a pas de demi-teintes : ce qui brille brille, le reste rend la lumière au noir.
- * Dans l’ombre, le panneau ambré ferait virer l’or au cuivre : on ramène ces reflets-là vers le jaune du logo.
+ * Dans l’ombre, le panneau ambré ferait virer l’or au cuivre ; en plein éclat, une grande lame virerait au blanc.
+ * Aux deux bouts, on le ramène vers le jaune du logo, et l’olive garde le point le plus clair.
  */
 const CRISP = /* glsl */ `
-  outgoingLight = mix(outgoingLight, lum * ${GILT}, .5 * (1. - smoothstep(.05, .45, lum)));
-  outgoingLight *= 1.15 * lum / (lum + .18) / (1. + max(lum - 2.6, 0.) * .16);`;
+  outgoingLight = mix(outgoingLight, lum * ${GILT}, .5 * (1. - smoothstep(.05, .45, lum)) + .4 * smoothstep(1., 2.6, lum));
+  outgoingLight *= 1.15 * lum / (lum + .18) / (1. + max(lum - 1.4, 0.) * .3);`;
 
 /** Greffe la chute sur un or existant : la pose de chaque instance se calcule dans le vertex shader. */
 function graft(material: THREE.MeshPhysicalMaterial, weather: Weather, key: string, glsl: Graft) {
@@ -196,7 +202,7 @@ function graft(material: THREE.MeshPhysicalMaterial, weather: Weather, key: stri
         "#include <beginnormal_vertex>",
         `#include <beginnormal_vertex>\nFall f = fall(${(glsl.weight ?? 0).toFixed(1)});\nvLight = f.light;\n${glsl.normal}`,
       )
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${glsl.position}\nvNight = nightAt(transformed);`);
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${glsl.position}\nvec2 spot = onScreen(transformed);\nvNight = nightAt(transformed, spot);\nvLight *= header(spot);`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${shared}\n${glsl.fragmentHead ?? ""}`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0., 1.);\n${glsl.surface ?? ""}`)
@@ -276,7 +282,9 @@ export function fallingBlur(material: THREE.MeshPhysicalMaterial, weather: Weath
       float blur = uAperture * abs(1. - aPlace.z) / aPlace.w;
       float x = mix(-blur, aCuts.z + blur, position.z);
       vCuts = vec4(x, x - aCuts.x, x - aCuts.y, x - aCuts.z) / blur;
+      // les deux textures de l’or suivent la traverse ; qu’une seule l’oublie, et la lame se raye d’un bord à l’autre
       vNormalMapUv += aAcross * x * uFoilRepeat;
+      vRoughnessMapUv += aAcross * x * uFoilRepeat;
       // de près, la lame se cambre pour que la lumière y coule
       float arch = (aSeed.z - .35) * mix(.5, 1.1, close);
       mat3 pose = f.turn * aboutY((aSeed.w - .5) * 1.4 * position.y);
@@ -286,26 +294,22 @@ export function fallingBlur(material: THREE.MeshPhysicalMaterial, weather: Weath
       transformed = pose * vec3(position.xy + aAcross * x, arch * position.y * position.y) * f.size;
       float up = transformed.y / aPlace.w;
       transformed += f.at;
-      // translucide, elle peut fondre sans voile ; et une feuille proche est grande : son ombre se calcule sommet par sommet
-      float edge = margin(onScreen(transformed));
-      vFade = mix(f.light, smoothstep(0., .35, edge) * f.here, close) * smoothstep(0., 2.4 * blur, aCuts.w);
-      vLight = mix(1., edge * mix(.12, 1., smoothstep(-.7, .8, up)), close);`,
+      // une grande feuille proche s’efface d’un bloc, avant qu’une de ses pointes ne touche le texte ; sa base reste dans l’ombre
+      vec3 reach = pose * vec3(0., .9 * f.size, 0.);
+      float whole = min(margin(onScreen(f.at)), min(margin(onScreen(f.at + reach)), margin(onScreen(f.at - reach))));
+      vFade = mix(f.light, whole * f.here, close) * smoothstep(0., 2.4 * blur, aCuts.w);
+      vLight = mix(1., mix(.12, 1., smoothstep(-.7, .8, up)), close);`,
     fragmentHead: /* glsl */ `
       uniform float uPress;
       varying vec4 vCuts;
       varying vec3 vAcross;
       varying float vFade;
-      float ramp(float x){ return smoothstep(-1., 1., x); }
-      // pente d’un coussin, de −1 à 1 d’un bord à l’autre
-      float cushion(float x, float width){ return clamp(2. * x / max(width, .01) - 1., -1., 1.); }`,
+      float ramp(float x){ return smoothstep(-1., 1., x); }`,
     bend: /* glsl */ `
-      // deux lobes de part et d’autre de la nervure ; trop floue ou trop petite, la feuille n’en montre plus qu’un
-      float lobe = vCuts.x - vCuts.y, pixels = lobe / fwidth(vCuts.x);
-      float slope = mix(
-        cushion(vCuts.x, vCuts.x - vCuts.w),
-        mix(cushion(vCuts.x, lobe), cushion(vCuts.z, vCuts.z - vCuts.w), ramp(.5 * (vCuts.y + vCuts.z))),
-        smoothstep(1., 2.5, lobe) * smoothstep(3., 7., pixels));
-      normal = normalize(normal + faceDirection * slope * .7 * vAcross);`,
+      // pliée le long de la nervure : un pan prend la lampe pendant que l’autre reste à l’ombre ; le pli est flou comme le contour
+      float across = clamp(2. * vCuts.x / max(vCuts.x - vCuts.w, .01) - 1., -1., 1.);
+      float fold = 2. * ramp(.5 * (vCuts.y + vCuts.z)) - 1.;
+      normal = normalize(normal + faceDirection * (fold * .3 + across * .35) * vAcross);`,
     grade: `${CRISP}\noutgoingLight /= 1. + uPress * lum;`,
     output: "diffuseColor.a = clamp(vFade, 0., 1.) * smoothstep(0., .8, ramp(vCuts.x) - ramp(vCuts.y) + ramp(vCuts.z) - ramp(vCuts.w));",
     uniforms: { uAperture: { value: aperture }, uPress: { value: press } },
@@ -350,7 +354,7 @@ export function createGlints(weather: Weather) {
       Fall f = fall(0.);
       vec3 n = f.turn[2];
       n *= sign(n.z + 1e-4);
-      vGlow = panels(2. * n.z * n - vec3(0., 0., 1.)) * f.light;
+      vGlow = panels(2. * n.z * n - vec3(0., 0., 1.)) * f.light * header(onScreen(f.at));
       vGrain = position.xy;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(f.at + f.turn * vec3(position.x * .34, position.y, 0.) * f.size, 1.);
     }`,

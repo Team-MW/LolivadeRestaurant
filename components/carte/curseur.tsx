@@ -27,19 +27,19 @@ export function Curseur() {
     corps.addEventListener("pointerover", survol);
     corps.addEventListener("pointerleave", sortie);
 
+    const familles = [...corps.querySelectorAll("section[id]")];
     const observer = new IntersectionObserver(
-      (entries) => {
-        for (const { isIntersecting, target } of entries) {
-          if (!isIntersecting) continue;
-          corps.querySelectorAll("[data-famille]").forEach((lien) => {
-            if (lien.getAttribute("data-famille") === target.id) lien.setAttribute("aria-current", "true");
-            else lien.removeAttribute("aria-current");
-          });
-        }
+      () => {
+        // la dernière famille dont le titre a passé la ligne, même si la page a sauté par-dessus les autres
+        const courante = familles.filter((famille) => famille.getBoundingClientRect().top < window.innerHeight * 0.4).at(-1) ?? familles[0];
+        corps.querySelectorAll("[data-famille]").forEach((lien) => {
+          if (lien.getAttribute("data-famille") === courante?.id) lien.setAttribute("aria-current", "true");
+          else lien.removeAttribute("aria-current");
+        });
       },
       { rootMargin: "-35% 0px -60% 0px" },
     );
-    corps.querySelectorAll("section[id]").forEach((famille) => observer.observe(famille));
+    familles.forEach((famille) => observer.observe(famille));
 
     return () => {
       corps.removeEventListener("pointerover", survol);

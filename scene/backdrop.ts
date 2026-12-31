@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Ambience } from "./types";
 
-/** Fond plein écran : bleu nuit laqué, avec une lueur qui change d’un décor à l’autre. */
+/** Fond plein écran : laque noire, avec une lueur qui change d’un décor à l’autre. */
 export class Backdrop {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
@@ -25,7 +25,7 @@ export class Backdrop {
         void main(){
           vec3 c = mix(uBottom, uTop, smoothstep(-1.1, 1.1, vP.y));
           vec2 d = (vP - uCenter) * vec2(uAspect, 1.);
-          c += uGlow * exp(-dot(d, d) * 1.5);
+          c += uGlow * exp(-dot(d, d) * 3.4);
           gl_FragColor = vec4(c, 1.);
         }`,
     });

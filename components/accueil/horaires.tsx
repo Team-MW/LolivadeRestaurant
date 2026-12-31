@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { restaurant } from "@/content/restaurant";
 import { joursParticuliersProches, lireService, rangDuJour, statut } from "@/lib/horaires";
 import { useMaintenant } from "@/lib/maintenant";
@@ -33,7 +34,15 @@ export function JoursParticuliers() {
     <ul className={styles.particuliers}>
       {jours.map(({ date, nom, lisible, services, aConfirmer }) => (
         <li key={date}>
-          <strong>{nom}</strong>, {lisible}&nbsp;: {services.length === 0 ? "fermé" : services.map(lireService).join(", ")}
+          <strong>{nom}</strong>, {lisible}&nbsp;:{" "}
+          {services.length === 0
+            ? "fermé"
+            : services.map((service, i) => (
+                <Fragment key={service[0]}>
+                  {i > 0 && ", "}
+                  <span className={styles.plage}>{lireService(service)}</span>
+                </Fragment>
+              ))}
           {aConfirmer && ", à confirmer par téléphone"}.
         </li>
       ))}

@@ -111,7 +111,7 @@ ${SHAPE_GLSL}
 
 vec3 skinTint;
 vec2 skinSlope;
-float skinSatin, skinFoil, skinShade, skinCream, skinGloss, skinBounce, skinGlow;
+float skinSatin, skinFoil, skinShade, skinCream, skinGloss, skinBounce, skinGlow, skinCrumb;
 
 // pâte crue : un or mat et souple, étalé à la main et poudré de farine
 void dressDough(vec2 c, vec3 broad, vec3 middle, vec3 fine) {
@@ -188,7 +188,7 @@ void dressTop() {
   float shore = vZone.x + middle.x * .045 + fine.x * .02;
   float onCrust = smoothstep(.115, .135, shore);
   skinShade = 1.;
-  skinCream = skinGloss = 0.;
+  skinCream = skinGloss = skinCrumb = 0.;
   skinBounce = (1. - smoothstep(.35, .62, vZone.x)) * bake;
 
   dressDough(c, broad, middle, fine);
@@ -216,35 +216,41 @@ void dressTop() {
   skinShade *= 1. - map.w * present;
   skinShade *= mix(.25, 1., smoothstep(-.12, .02, vBaked.y));
 
-  // --- le trait de la roulette : un sillon fin et noir, aux lèvres à peine arrondies
-  float cut = rolled(vCut);
-  skinShade *= 1. - .95 * cut * exp(-pow2(vCut.x / .0055));
-  skinSlope += vec2(-er.y, er.x) * vCut.y * cut * vCut.x * 45. * exp(-vCut.x * vCut.x * 5000.);
+  // --- le trait de la roulette : un sillon fin et noir, aux lèvres à peine arrondies ; de loin, il pâlit sans se rompre en pointillé
+  float width = max(.0055, fwidth(vCut.x) * .8), cut = rolled(vCut) * .0055 / width;
+  skinShade *= 1. - .95 * cut * exp(-pow2(vCut.x / width));
+  skinSlope += vec2(-er.y, er.x) * vCut.y * cut * cut * vCut.x * 45. * exp(-vCut.x * vCut.x * 5000.);
   // un éclat court le long du trait, juste derrière la roulette
   skinGlow = exp(-pow2((uProgress - vCut.z - .004) / .004) - pow2(vCut.x / .03));
 }
 
 void dressSide() {
   // la coupe : mie claire et alvéolée, peau dorée, puis un filet de sauce et la nappe de fromage
-  float depth = (1. - vPart.y) * vPart.z;
+  float depth = (1. - vPart.y) * vPart.z, up = vBaked.y - (${BASE_Y});
   vec2 c = vec2(length(vBaked.xz), vBaked.y);
-  vec3 grain = swell(c * 11.), crumb = swell(c * 30.);
-  vec4 holes = blisters(c * vec2(6.5, 8.5) + grain.x * .3, .62), pores = blisters(c * 19. + 5., .5);
-  float inCrumb = smoothstep(.03, .06, depth) * smoothstep(.02, .045, c.y - (${BASE_Y}));
-  float airy = inCrumb * max(smoothstep(.05, .4, holes.x) * smoothstep(-.12, .02, vZone.x), smoothstep(.1, .5, pores.x) * .5);
-  skinTint = mix(uJaune, mix(uClair, uBlanc, .35), inCrumb);
-  skinTint = mix(skinTint, uBrule, (1. - smoothstep(.0, .03, c.y - (${BASE_Y}))) * .7);
-  skinSatin = .62;
-  skinFoil = .5;
-  skinShade = (1. - airy * .72) * (.86 + grain.x * .25);
+  vec3 grain = swell(c * 9.);
+  float bread = smoothstep(-.1, .15, vZone.x);
+  vec4 holes = blisters(c * vec2(4.6, 6.4) + grain.x * .35, .95 * bread), pores = blisters(c * vec2(13., 17.) + 5., .72);
+  float airy = max(smoothstep(.0, .3, holes.x), smoothstep(.05, .45, pores.x) * .55);
+  // chaque alvéole est sombre au fond, et prend le jour sur sa lèvre basse
+  float lip = clamp(holes.z * .07 * bread + pores.z * .02, -.25, .3);
+
+  skinCrumb = smoothstep(.015, .05, depth) * smoothstep(.01, .04, up);
+  skinTint = mix(mix(uJaune, uBrule, .7 * (1. - smoothstep(.0, .03, up))), mix(uClair, uBlanc, .45), skinCrumb);
+  skinSatin = .7;
+  skinFoil = .2;
+  skinShade = mix(1., (1. - airy * .62) * (.95 + grain.x * .3) + lip, skinCrumb);
   skinCream = skinGloss = skinGlow = 0.;
-  skinBounce = .35;
+  skinBounce = .25;
   skinSlope = vec2(0.);
+
   float inside = 1. - smoothstep(.06, .13, vZone.x);
-  skinTint = mix(skinTint, uCuivre, inside * (1. - smoothstep(.040, .055, depth)));
+  float sauce = inside * (1. - smoothstep(.032, .046, depth + grain.x * .008));
   float melted = texture2D(uMap, vFlat / ${(MAP_REACH * 2).toFixed(2)} + .5).x;
-  float layer = inside * smoothstep(.0, .05, melted - ${POOL_EDGE}) * (1. - smoothstep(.055, .07, depth + crumb.x * .01));
-  skinTint = mix(skinTint, mix(uBlanc, uClair, .3), layer);
+  float layer = inside * smoothstep(.0, .05, melted - ${POOL_EDGE}) * (1. - smoothstep(.05, .066, depth + grain.x * .012));
+  skinTint = mix(mix(skinTint, uCuivre, sauce), mix(uBlanc, uClair, .2), layer);
+  skinShade = mix(skinShade, 1., max(sauce, layer));
+  skinCrumb = mix(skinCrumb * (1. - sauce), .8, layer);
   // tant que les parts se touchent, la lumière n’entre pas dans la coupe
   skinShade *= mix(.03, 1., smoothstep(.01, .16, uOpen));
 }
@@ -258,6 +264,9 @@ if (abs(vPart.x) < .5) {
   vec3 ring = normalize(normalMatrix * vec3(-er.y, 0., er.x));
   vec3 ray = cross(normal, ring);
   normal = normalize(normal - ray * dot(skinSlope, er) - ring * dot(skinSlope, vec2(-er.y, er.x)));
+  // une bosse ne tourne jamais l’or dos à nous : au bord, elle y ferait une encoche noire
+  vec3 eye = normalize(vViewPosition);
+  normal = normalize(normal + eye * max(.07 - dot(normal, eye), 0.));
   tbn[2] = normal;
 }
 `;
@@ -267,6 +276,8 @@ const FRAGMENT_LIGHT = /* glsl */ `
 float lit = dot(radiance, vec3(.35, .55, .10));
 radiance = mix(radiance, lit * mix(vec3(1.30, .84, .42), vec3(1.08, .97, .80), smoothstep(.04, .75, lit)), .8);
 radiance += .10 * skinCream;
+// la mie est poreuse : elle prend la lumière de partout, sans reflet
+radiance = mix(radiance, vec3(.62, .50, .34), .7 * skinCrumb);
 
 // l’olive se reflète dans l’or : une tache sombre qui monte à sa rencontre
 vec3 mirrored = reflect(-geometryViewDir, geometryNormal);

@@ -42,12 +42,18 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Un état de la pâte : ses points, et leur distance à l’axe. */
+interface Shape {
+  points: Float32Array;
+  reach: Float32Array;
+}
+
 /** Une grille (anneau × angle) des deux états de la pâte, avec un rang de débord pour dériver aux coutures. */
 class Sheet {
   readonly rows: number;
   readonly columns: number;
-  readonly disc: Float32Array;
-  readonly pizza: Float32Array;
+  readonly disc: Shape;
+  readonly pizza: Shape;
   readonly flat: Float32Array;
   readonly puff: Float32Array;
   readonly foot: Float32Array;
@@ -58,8 +64,8 @@ class Sheet {
     this.rows = inner + crust + 1;
     this.columns = angular + 3;
     const size = this.rows * this.columns;
-    this.disc = new Float32Array(size * 3);
-    this.pizza = new Float32Array(size * 3);
+    this.disc = { points: new Float32Array(size * 3), reach: new Float32Array(size) };
+    this.pizza = { points: new Float32Array(size * 3), reach: new Float32Array(size) };
     this.flat = new Float32Array(size * 2);
     this.puff = new Float32Array(size);
     this.foot = new Float32Array(this.columns);
@@ -72,6 +78,7 @@ class Sheet {
       const edge = edgeRadius(angle), width = crustWidth(angle), height = crustHeight(angle);
       const rawEdge = DISC_RADIUS + (edge - RADIUS) * 0.7;
       const foot = edge - baked[0].inset * width;
+      const puff = crustPuff(c, s);
       this.foot[k] = foot;
       for (let j = 0; j < this.rows; j++) {
         const o = j * this.columns + k;
@@ -88,41 +95,48 @@ class Sheet {
           y0 = raw[j - inner].y;
           unrolled = foot + point.length * width;
           const swell = smooth(0.1, 0.42, point.length) * smooth(1.42, 1, point.length);
-          this.puff[o] = crustPuff(c * unrolled, s * unrolled);
+          this.puff[o] = puff(unrolled);
           const d = this.puff[o] * swell;
           r1 = edge - point.inset * width + point.outward * d;
           y1 = (point.y > baked[0].y ? baked[0].y + (point.y - baked[0].y) * height : point.y) + point.up * d;
           y1 = Math.max(y1, BASE_Y);
         }
-        this.disc.set([r0 * c, y0, r0 * s], o * 3);
-        this.pizza.set([r1 * c, y1, r1 * s], o * 3);
+        this.place(this.disc, o, r0, y0, c, s);
+        this.place(this.pizza, o, r1, y1, c, s);
         // jamais nul : la pointe aussi a une direction
-        this.flat.set([Math.max(unrolled, 1e-3) * c, Math.max(unrolled, 1e-3) * s], o * 2);
+        this.flat[o * 2] = Math.max(unrolled, 1e-3) * c;
+        this.flat[o * 2 + 1] = Math.max(unrolled, 1e-3) * s;
       }
     }
   }
 
+  private place({ points, reach }: Shape, o: number, r: number, y: number, c: number, s: number) {
+    points[o * 3] = r * c;
+    points[o * 3 + 1] = y;
+    points[o * 3 + 2] = r * s;
+    reach[o] = r;
+  }
+
   /** Hauteur du dessous de la pâte à l’aplomb d’un point du dessus : plat, puis remontant sous le bord rond. */
-  floor(state: Float32Array, j: number, k: number) {
-    const at = (row: number) => (row * this.columns + k) * 3;
-    const reach = (row: number) => Math.hypot(state[at(row)], state[at(row) + 2]);
-    const r = reach(j);
+  floor({ points, reach }: Shape, j: number, k: number) {
+    const n = this.columns, r = reach[j * n + k];
+    const height = (row: number) => points[(row * n + k) * 3 + 1];
     let low = this.rows - 1;
-    if (r <= reach(low)) return state[at(low) + 1];
-    while (low > j && reach(low - 1) < r && reach(low - 1) > reach(low)) low--;
-    if (low <= j) return state[at(j) + 1];
-    const r0 = reach(low), r1 = reach(low - 1);
-    return THREE.MathUtils.lerp(state[at(low) + 1], state[at(low - 1) + 1], THREE.MathUtils.clamp((r - r0) / (r1 - r0 || 1), 0, 1));
+    if (r <= reach[low * n + k]) return height(low);
+    while (low > j && reach[(low - 1) * n + k] < r && reach[(low - 1) * n + k] > reach[low * n + k]) low--;
+    if (low <= j) return height(j);
+    const r0 = reach[low * n + k], r1 = reach[(low - 1) * n + k];
+    return THREE.MathUtils.lerp(height(low), height(low - 1), THREE.MathUtils.clamp((r - r0) / (r1 - r0 || 1), 0, 1));
   }
 
   /** Dérivée centrée d’un état, le long du profil (de la pointe vers le bord) ou autour de la pizza. */
-  slope(state: Float32Array, j: number, k: number, direction: "along" | "around", out: THREE.Vector3) {
+  slope({ points: p }: Shape, j: number, k: number, direction: "along" | "around", out: THREE.Vector3) {
     const n = this.columns;
     const j0 = direction === "along" ? Math.max(j - 1, 0) : j, j1 = direction === "along" ? Math.min(j + 1, this.rows - 1) : j;
     const k0 = direction === "around" ? k - 1 : k, k1 = direction === "around" ? k + 1 : k;
     const a = (j0 * n + k0) * 3, b = (j1 * n + k1) * 3;
     const step = direction === "along" ? j1 - j0 : (2 * WEDGE) / this.detail.angular;
-    return out.set(state[b] - state[a], state[b + 1] - state[a + 1], state[b + 2] - state[a + 2]).divideScalar(step);
+    return out.set(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]).divideScalar(step);
   }
 }
 
@@ -152,40 +166,39 @@ export function sliceGeometry(index: number, options: SliceOptions): THREE.Buffe
   const v = new THREE.Vector3();
   let n = 0;
 
-  /** Copie un point de la nappe ; `lift` le descend vers le dessous pour former la tranche. */
-  const copy = (state: Float32Array, out: Float32Array, j: number, k: number, lift: number) => {
-    const o = (j * columns + k) * 3;
-    out[n * 3] = state[o];
-    out[n * 3 + 1] = lift < 1 ? THREE.MathUtils.lerp(sheet.floor(state, j, k), state[o + 1], lift) : state[o + 1];
-    out[n * 3 + 2] = state[o + 2];
-  };
-  const push = (j: number, k: number, kind: number, lift: number) => {
+  /** Ajoute un point de la nappe ; `lift` le descend vers le dessous (`floors`, un par état) pour former la tranche. */
+  const push = (j: number, k: number, kind: number, lift: number, floors?: readonly [number, number]) => {
     const o = j * columns + k;
-    copy(disc, position, j, k, lift);
-    copy(pizza, target, j, k, lift);
+    position.set(disc.points.subarray(o * 3, o * 3 + 3), n * 3);
+    target.set(pizza.points.subarray(o * 3, o * 3 + 3), n * 3);
+    if (floors) {
+      position[n * 3 + 1] = THREE.MathUtils.lerp(floors[0], position[n * 3 + 1], lift);
+      target[n * 3 + 1] = THREE.MathUtils.lerp(floors[1], target[n * 3 + 1], lift);
+    }
     sheet.slope(disc, j, k, "along", v).toArray(along0, n * 3);
     sheet.slope(pizza, j, k, "along", v).toArray(along1, n * 3);
     sheet.slope(pizza, j, k, "around", v).toArray(around1, n * 3);
     const x = flat[o * 2], z = flat[o * 2 + 1];
     uv[n * 2] = x;
     uv[n * 2 + 1] = z;
-    zone[n * 4] = Math.hypot(x, z) - sheet.foot[k];
-    // là où la flamme lèche : au sommet des cloques, plus d’un côté du four que de l’autre
-    zone[n * 4 + 1] = THREE.MathUtils.clamp(0.32 + noise2(x * 0.9 + 40, z * 0.9) * 0.6 + sheet.puff[o] * 5.5, 0, 1);
+    const unrolled = Math.sqrt(x * x + z * z);
+    zone[n * 4] = unrolled - sheet.foot[k];
+    // là où la flamme lèche la croûte : au sommet des cloques, plus d’un côté du four que de l’autre
+    if (j > inner) zone[n * 4 + 1] = THREE.MathUtils.clamp(0.34 + noise2(x * 0.9 + 40, z * 0.9) * 0.5 + noise2(x * 2.4, z * 2.4 + 30) * 0.3 + sheet.puff[o] * 3.6, 0, 1);
     zone[n * 4 + 2] = j <= inner ? field(x, z) * smooth(1, 0.9, j / inner) : 0;
-    zone[n * 4 + 3] = shadeTime(Math.hypot(x, z));
+    zone[n * 4 + 3] = shadeTime(unrolled);
 
     // le trait de roulette le plus proche
     const angle = ((k - 1) / angular) * WEDGE;
     const near = angle < WEDGE / 2;
-    const r = Math.hypot(pizza[o * 3], pizza[o * 3 + 2]);
+    const r = pizza.reach[o];
     const edge = (index + (near ? 0 : 1)) % SLICES;
     cut[n * 3] = r * Math.sin(near ? angle : WEDGE - angle);
     cut[n * 3 + 1] = near ? 1 : -1;
     cut[n * 3 + 2] = cutTime(edge % (SLICES / 2), edge < SLICES / 2 ? r : -r);
     part[n * 3] = kind;
     part[n * 3 + 1] = lift;
-    part[n * 3 + 2] = pizza[o * 3 + 1] - BASE_Y;
+    part[n * 3 + 2] = pizza.points[o * 3 + 1] - BASE_Y;
     return n++;
   };
 
@@ -202,7 +215,11 @@ export function sliceGeometry(index: number, options: SliceOptions): THREE.Buffe
   // --- tranches
   for (const side of [-1, 1] as const) {
     const base = n;
-    for (let j = 0; j < rows; j++) for (let w = 0; w <= wall; w++) push(j, side < 0 ? 1 : across, side, w / wall);
+    const k = side < 0 ? 1 : across;
+    for (let j = 0; j < rows; j++) {
+      const floors = [sheet.floor(disc, j, k), sheet.floor(pizza, j, k)] as const;
+      for (let w = 0; w <= wall; w++) push(j, k, side, w / wall, floors);
+    }
     for (let j = 0; j < rows - 1; j++) {
       for (let w = 0; w < wall; w++) {
         const a = base + j * (wall + 1) + w, b = a + wall + 1;
@@ -213,7 +230,7 @@ export function sliceGeometry(index: number, options: SliceOptions): THREE.Buffe
   }
 
   // --- dessous : un simple éventail
-  const tip = push(0, 1, 2, 0);
+  const tip = push(0, 1, 2, 0, [sheet.floor(disc, 0, 1), sheet.floor(pizza, 0, 1)]);
   for (let k = 1; k <= across; k++) push(rows - 1, k, 2, 0);
   for (let k = 0; k < angular; k++) indices.push(tip, tip + 1 + k, tip + 2 + k);
 

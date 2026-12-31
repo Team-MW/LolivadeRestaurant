@@ -127,17 +127,22 @@ const BUBBLES: readonly Bubble[] = (() => {
 })();
 
 /**
- * Relief de la croûte, le long de sa normale : des cloques rondes, gonflées, qui se touchent en un pli net.
- * Le bord de chaque cloque est franc : c’est ce pli, plus que la bosse, qui fait lire du pain.
+ * Relief de la croûte le long d’un rayon (cos, sin de son angle), en fonction de la distance au centre.
+ * Des cloques rondes, gonflées, qui se touchent en un pli net : c’est ce pli, plus que la bosse, qui fait lire du pain.
  */
-export function crustPuff(x: number, z: number) {
+export function crustPuff(cos: number, sin: number): (radius: number) => number {
   const SHARPNESS = 90;
-  let sum = 1;
-  for (const b of BUBBLES) {
-    const q = ((x - b.x) ** 2 + (z - b.z) ** 2) / (b.radius * b.radius);
-    if (q < 1) sum += Math.exp(SHARPNESS * b.height * (1 - q) * (1 + 0.7 * q)) - 1;
-  }
-  return Math.log(sum) / SHARPNESS + noise2(x * 1.3, z * 1.3 + 5) * 0.035 - 0.03;
+  // seules quelques cloques croisent ce rayon : inutile d’interroger toutes les autres à chaque point
+  const near = BUBBLES.filter((b) => b.x * cos + b.z * sin > 0 && Math.abs(b.x * sin - b.z * cos) < b.radius);
+  return (radius) => {
+    const x = cos * radius, z = sin * radius;
+    let sum = 1;
+    for (const b of near) {
+      const q = ((x - b.x) ** 2 + (z - b.z) ** 2) / (b.radius * b.radius);
+      if (q < 1) sum += Math.exp(SHARPNESS * b.height * (1 - q) * (1 + 0.7 * q)) - 1;
+    }
+    return Math.log(sum) / SHARPNESS + noise2(x * 1.3, z * 1.3 + 5) * 0.035 - 0.03;
+  };
 }
 
 export interface Pool { x: number; z: number; radius: number }

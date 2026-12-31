@@ -53,7 +53,8 @@ function Choix({ nom, suite, valeur, options, onChange }: ChoixProps) {
 export function Reservation() {
   const { email, telephone, whatsapp, liens, nom } = restaurant;
   const maintenant = useMaintenant();
-  const jours = maintenant ? joursOuverts(maintenant) : EN_ATTENTE;
+  const prochains = maintenant ? joursOuverts(maintenant) : [];
+  const jours = prochains.length > 0 ? prochains : EN_ATTENTE;
 
   const [convives, setConvives] = useState(2);
   const [jourChoisi, setJour] = useState("");
@@ -73,6 +74,8 @@ export function Reservation() {
   const message = encodeURIComponent(`Bonjour, je souhaite réserver ${phrase}. Merci !`.replace(/\u00a0/g, " "));
   const sujet = encodeURIComponent(`Réservation, ${nom}`);
   const parEcrit = whatsapp || email || telephoneMobile;
+  // avec la réservation en ligne, le bouton dit tout
+  const suite = liens.reservation ? "" : parEcrit ? textes.reserver.parEcrit : telephone ? textes.reserver.parTelephone : "";
 
   return (
     <div className={styles.reservation}>
@@ -119,7 +122,7 @@ export function Reservation() {
       </div>
 
       <p className={styles.suite}>
-        {parEcrit ? textes.reserver.parEcrit : textes.reserver.parTelephone} {maintenant && <strong>{statut(maintenant)}.</strong>}
+        {suite} {maintenant && <strong>{statut(maintenant)}.</strong>}
       </p>
     </div>
   );

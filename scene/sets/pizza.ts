@@ -19,8 +19,8 @@ const LIGHT_DETAIL: DoughDetail = { angular: 30, inner: 28, crust: 38, wall: 3 }
 const LAND = 0.2;
 const DONE = 0.42;
 const CUT = 0.425;
-const OPEN = 0.735;
-const LEAVE = 0.758;
+const OPEN = 0.722;
+const LEAVE = 0.773;
 /** La transformation parcourt toute la pâte, dessous du bord compris, puis laisse la cuisson se finir. */
 const REACH = 3.15 + SWELL + 0.5;
 
@@ -53,13 +53,17 @@ const turnAt = (p: number) => {
   return end - speed * (Math.max(slow - p, 0) + braking);
 };
 
-/** Distance du centre à l’axe de bascule d’une part. */
+/** Part de la rotation du plat que suit l’olive. */
+const FOLLOW = 0.45;
+
+/** Distance du centre à l’axe de bascule d’une part, et chemin qu’elle parcourt vers l’extérieur. */
 const PIVOT = 1.5;
+const GLIDE = 0.68;
 
 /** « La pizza » : l’olive tombe sur un disque de pâte, qui devient une pizza d’or, se découpe et s’ouvre. */
 export function createPizzaSet(kit: Kit): StageSet {
   const group = new THREE.Group();
-  const studio: Studio = { uSway: { value: 0 } };
+  const studio: Studio = { uSway: { value: 0 }, uHouse: { value: 1 } };
   const uniforms: SkinUniforms = {
     uProgress: { value: 0 },
     uFront: { value: 0 },
@@ -88,7 +92,7 @@ export function createPizzaSet(kit: Kit): StageSet {
       outward: new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)),
       hinge: new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle)),
       // les parts ne partent pas toutes au même instant : la fleur s’ouvre en tournant
-      delay: ((i * 3) % SLICES) * 0.0035,
+      delay: ((i * 3) % SLICES) * 0.002,
       lift: Math.sin(i * 2.4) * 0.12,
     };
   });
@@ -107,17 +111,17 @@ export function createPizzaSet(kit: Kit): StageSet {
       const glide = 1 - (1 - (t * t) / (t + 0.05)) ** 2.4;
       holder.quaternion.setFromAxisAngle(hinge, 0.3 * ease(Math.min(1, t * 1.5)));
       arm.copy(outward).multiplyScalar(PIVOT).applyQuaternion(holder.quaternion);
-      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + 0.76 * glide).sub(arm);
+      holder.position.copy(outward).multiplyScalar(PIVOT + hairline + GLIDE * glide).sub(arm);
       holder.position.y += lift * ease(t);
       holder.updateMatrix();
     }
-    uniforms.uOpen.value = 0.76 * ramp(OPEN, 1, p);
+    uniforms.uOpen.value = GLIDE * ramp(OPEN, 1, p);
     threads.mesh.visible = p > OPEN;
   };
 
   const UP = new THREE.Vector3(0, 1, 0);
   const oliveAxis = new THREE.Vector3(0.62, 0.2, -0.76).normalize();
-  // couchée en diagonale, comme sur l’enseigne : ses deux points de front feraient un visage
+  // couchée en diagonale, comme sur l’enseigne : ses deux points côte à côte feraient un visage
   const oliveRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.72, -HERO.angle, THREE.MathUtils.degToRad(34.4), "YXZ"));
   const oliveTurn = new THREE.Quaternion();
   const oliveSpin = new THREE.Quaternion();
@@ -133,14 +137,13 @@ export function createPizzaSet(kit: Kit): StageSet {
     }
     return y - (7 + rest) * ramp(LEAVE, 1, p) ** 1.75;
   };
-  let turn = 0;
 
   return {
     group,
     ambience: {
-      top: new THREE.Color(0.0055, 0.0075, 0.019),
-      bottom: new THREE.Color(0.002, 0.002, 0.006),
-      glow: new THREE.Color(0.022, 0.014, 0.008),
+      top: new THREE.Color(0, 0, 0),
+      bottom: new THREE.Color(0, 0, 0),
+      glow: new THREE.Color(0.0125, 0.0088, 0.0056),
       exposure: 1,
     },
 
@@ -156,8 +159,9 @@ export function createPizzaSet(kit: Kit): StageSet {
 
       // la lumière se promène lentement sur l’or, même quand rien d’autre ne bouge
       studio.uSway.value = frame.pointer.x * 0.24 + Math.sin(frame.time * 0.33) * 0.1;
-      turn = turnAt(p) + Math.sin(frame.time * 0.17) * 0.035;
-      group.rotation.y = turn;
+      // les parts s’effacent dans le noir : à la sortie, il ne reste que l’olive
+      studio.uHouse.value = 1 - 0.85 * ease(ramp(0.85, 0.96, p));
+      group.rotation.y = turnAt(p) + Math.sin(frame.time * 0.17) * 0.035;
       uniforms.uOlive.value.copy(group.position).y += oliveHeight(p);
 
       openSlices(p);
@@ -169,7 +173,8 @@ export function createPizzaSet(kit: Kit): StageSet {
       const hold = Math.sin(clamp(p, 0, 1) * Math.PI);
       const elevation = lerp(0.6, 0.69, hold);
       const azimuth = (p - 0.5) * 0.22;
-      const distance = 13.2 + 1.8 * ease(ramp(0.72, 0.92, p));
+      // on recule à mesure que les parts s’écartent : ouverte, la pizza n’occupe pas plus de place que fermée
+      const distance = 13.2 + 3.4 * ease(ramp(OPEN, 0.89, p));
       // visée un peu en avant du centre : la perspective grossit le bord proche
       out.target.set(0, -0.08, 0.2);
       out.position
@@ -185,7 +190,8 @@ export function createPizzaSet(kit: Kit): StageSet {
       // elle tournoie en tombant, s’amortit dans les rebonds, puis bascule pointe en bas pour sortir
       const spin = 5.4 * ramp(HOPS[1].to, 0, p) ** 1.25;
       const dive = ease(ramp(0, 0.35, fall)) * 1.35 + fall * 2.2;
-      oliveTurn.setFromAxisAngle(UP, turn);
+      // posée sur le fromage tiède, elle suit la rotation du plat avec du retard
+      oliveTurn.setFromAxisAngle(UP, turnAt(p) * FOLLOW);
       oliveSpin.setFromAxisAngle(oliveAxis, spin + dive);
       out.rotation.setFromQuaternion(oliveTurn.multiply(oliveSpin).multiply(oliveRest));
       out.scale = 1;

@@ -9,12 +9,18 @@
 
 .accueil {
   position: relative;
-  height: 150svh;
+  height: var(--scene-accueil);
 }
 
 .devanture {
   position: relative;
   height: 100svh;
+  --calage: var(--sol);
+}
+
+.devanture > picture {
+  -webkit-mask: linear-gradient(#000 84%, transparent);
+  mask: linear-gradient(#000 84%, transparent);
 }
 
 /* Le logo dessiné : il n’apparaît que si la scène ne peut pas s’afficher */
@@ -63,6 +69,12 @@
 :global(html[data-scene="prete"]) .accueil .specialites {
   position: fixed;
   will-change: transform;
+}
+
+/* Si les images fixes prennent le relais, la ligne revient à sa place, où que la scène l’ait laissée */
+:global(html[data-scene="fixe"]) .accueil .specialites {
+  visibility: visible !important;
+  transform: none !important;
 }
 
 .suivre {
@@ -119,7 +131,7 @@
 
 .acte {
   position: relative;
-  height: 240svh;
+  height: var(--scene-acte);
 }
 
 .panneau {
@@ -128,7 +140,8 @@
   z-index: 0;
   display: grid;
   align-items: center;
-  height: 100svh;
+  /* un texte agrandi par le visiteur peut dépasser l’écran : le panneau grandit avec lui */
+  min-height: 100svh;
   padding: 0 var(--marge);
   overflow: clip;
 }
@@ -174,7 +187,7 @@
 
 .reserver {
   position: relative;
-  height: 210svh;
+  height: var(--scene-reserver);
 }
 
 .reserver .texte {
@@ -190,6 +203,11 @@
   align-items: start;
   min-height: 130svh;
   padding: 0 var(--marge);
+}
+
+.venir > picture {
+  inset: 0 0 auto;
+  height: 100svh;
 }
 
 .venir .texte {
@@ -235,6 +253,7 @@
 .fin {
   position: relative;
   height: 100svh;
+  --calage: var(--sol-fin, 69%);
 }
 
 .fin .specialites {
@@ -268,7 +287,7 @@
 
 /* --- Téléphone et formats en hauteur : le sujet en haut, le texte en bas ------------------------------------- */
 
-@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+@media (max-aspect-ratio: 1/1), (max-width: 559px) {
   .panneau {
     align-items: end;
     padding-bottom: calc(var(--barre) + clamp(1.25rem, 4svh, 3rem));
@@ -305,7 +324,7 @@
     content: "";
     position: absolute;
     inset: 34svh 0 0;
-    background: linear-gradient(transparent, rgb(6 8 20 / 0.88) 24svh, rgb(6 8 20 / 0.88) calc(100% - 24svh), transparent);
+    background: linear-gradient(transparent, color-mix(in srgb, var(--laque) 88%, transparent) 24svh, color-mix(in srgb, var(--laque) 88%, transparent) calc(100% - 24svh), transparent);
   }
 
   .venir .texte {
@@ -326,21 +345,30 @@
   }
 }
 
-/* Peu de largeur : les horaires passent sous l’adresse et le téléphone */
-@media (max-width: 1200px) and (min-aspect-ratio: 1/1), (max-width: 560px) {
+/* Page très agrandie : le texte couvre le décor, un fond de laque le garde lisible */
+@media (max-width: 559px) and (min-aspect-ratio: 1/1) {
+  .texte,
+  .pied {
+    background: color-mix(in srgb, var(--laque) 82%, transparent);
+    box-shadow: 0 0 0 var(--marge) color-mix(in srgb, var(--laque) 82%, transparent);
+  }
+}
+
+/* Peu de largeur, ou un texte agrandi (d’où l’unité em) : les horaires passent sous l’adresse et le téléphone */
+@media (max-width: 75em) and (min-aspect-ratio: 1/1), (max-width: 560px) {
   .infos {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 1200px) and (min-aspect-ratio: 1/1) {
+@media (max-width: 75em) and (min-aspect-ratio: 1/1) {
   .coordonnees {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 /* Téléphone couché : peu de hauteur */
-@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) and (min-width: 560px) {
   .suivre {
     bottom: 0;
     font-size: 1.125rem;
@@ -366,7 +394,10 @@
     --titre-max: 3.75rem;
   }
 
+  /* la section dépasse l’écran : la branche passe derrière les derniers horaires */
   .infos {
+    background: color-mix(in srgb, var(--laque) 78%, transparent);
+    box-shadow: 0 0 1.5rem 1.25rem color-mix(in srgb, var(--laque) 78%, transparent);
     font-size: 1.0625rem;
   }
 }

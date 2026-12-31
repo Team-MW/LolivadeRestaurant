@@ -29,11 +29,12 @@ const at = (kind: Spot["kind"], r: number, degrees: number, angle: number, lengt
 };
 
 /** L’olive tombée du logo, au centre, couchée en diagonale comme sur l’enseigne : elle aussi laisse son ombre. */
-export const HERO = { length: 0.42, width: 0.31, angle: 0.8 };
+export const HERO = { length: 0.42, width: 0.31, angle: 0.88 };
 
 /** Mise en place : trois paires de feuilles en triangle, les olives dans les vides. */
 const SPOTS: readonly Spot[] = [
-  { kind: "olive", x: 0, z: 0, angle: HERO.angle, length: HERO.length * 0.8, width: HERO.width * 0.8 },
+  // l’olive suit le plat avec du retard : son ombre est prise à mi-chemin
+  { kind: "olive", x: 0, z: 0, angle: HERO.angle + 0.22, length: HERO.length * 0.8, width: HERO.width * 0.8 },
   at("leaf", 1.16, 50, 14, 0.62, 0.235, 2),
   at("leaf", 1.36, 80, 128, 0.54, 0.21, 0),
   at("leaf", 1.2, 172, 232, 0.62, 0.235, 3),

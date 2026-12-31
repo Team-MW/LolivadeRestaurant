@@ -13,8 +13,6 @@ const PLACES: { from: Vec2; to: Vec2; z: number; turn: number }[] = [
   { from: [440, -254], to: [446, -205], z: 0.36, turn: -0.2 },
 ];
 
-export const MAX_GUESTS = PLACES.length + 1;
-
 interface Guest {
   socket: THREE.Group;
   body: THREE.Group;

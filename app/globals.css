@@ -1,27 +1,95 @@
-/* L’Olivade : l’or de l’enseigne sur la laque de la nuit. */
+/* L’Olivade : l’or de l’enseigne sur sa laque noire. */
 
 :root {
-  --laque: #060814;
-  --laque-2: #0b1022;
-  --laque-3: #1a2340;
+  --laque: #000;
+  --laque-2: #0d0c0b;
+  --laque-3: #25221d;
   --or: #cda95f;
   --or-clair: #f1dd9a;
   --or-sombre: #8f6f35;
   --creme: #e6e4cf;
-  --encre: #090b16;
+  --encre: #0b0907;
 
   --serif: var(--font-garamond), "EB Garamond", Garamond, "Times New Roman", serif;
   --sans: var(--font-alegreya), "Alegreya Sans", "Helvetica Neue", Arial, sans-serif;
 
-  --marge: clamp(1.25rem, 5vw, 6rem);
+  --marge: max(clamp(1.25rem, 5vw, 6rem), env(safe-area-inset-left), env(safe-area-inset-right));
+  /* Hauteur du bandeau du haut, et de la barre du bas sur téléphone */
+  --entete: 5.75rem;
   --barre: 0rem;
   /* Largeur du mot « L’Olivade » à l’écran et hauteur de son pied ; la scène 3D les ajuste au pixel près. */
   --mot: min(85.8vw, 137lvh);
   --sol: 73.7%;
   --courbe: cubic-bezier(0.2, 0.7, 0.1, 1);
+  /* La page défile, le décor joue : la longueur de chaque scène. */
+  --scene-accueil: 150svh;
+  --scene-acte: 240svh;
+  --scene-reserver: 210svh;
 }
 
-@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+/* Images fixes : elles couvrent l’écran, et le mot se place d’après leur cadrage, relevé dans la scène */
+html[data-scene="fixe"] {
+  --mot: max(85.8vw, 137.3svh) !important;
+  --sol: 73.6% !important;
+  --sol-fin: 69.1% !important;
+}
+
+@media (max-aspect-ratio: 3/2) {
+  html[data-scene="fixe"] {
+    --mot: max(85.8vw, 109.8svh) !important;
+    --sol: 68.9% !important;
+    --sol-fin: 64.4% !important;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  html[data-scene="fixe"] {
+    --mot: max(91.7vw, 42.4svh) !important;
+    --sol: 64.9% !important;
+    --sol-fin: 59.3% !important;
+  }
+}
+
+@media (scripting: none) {
+  html {
+    --mot: max(85.8vw, 137.3svh) !important;
+    --sol: 73.6% !important;
+    --sol-fin: 69.1% !important;
+  }
+
+  @media (max-aspect-ratio: 3/2) {
+    html {
+      --mot: max(85.8vw, 109.8svh) !important;
+      --sol: 68.9% !important;
+      --sol-fin: 64.4% !important;
+    }
+  }
+
+  @media (max-aspect-ratio: 1/1) {
+    html {
+      --mot: max(91.7vw, 42.4svh) !important;
+      --sol: 64.9% !important;
+      --sol-fin: 59.3% !important;
+    }
+  }
+}
+
+/* Sans animation, un écran par scène suffit */
+html[data-courte] {
+  --scene-accueil: 100svh;
+  --scene-acte: 100svh;
+  --scene-reserver: 100svh;
+}
+
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  :root {
+    --scene-accueil: 100svh;
+    --scene-acte: 100svh;
+    --scene-reserver: 100svh;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
   :root {
     --mot: 91.7vw;
     --sol: 68.4%;
@@ -34,8 +102,17 @@
   }
 }
 
-@media (max-width: 760px) {
+/* Téléphone couché : peu de hauteur */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   :root {
+    --entete: 4.75rem;
+  }
+}
+
+/* Téléphone debout, ou page très agrandie : la navigation passe sous le pouce */
+@media (max-width: 760px) and (max-aspect-ratio: 1/1), (max-width: 559px) {
+  :root {
+    --entete: calc(3.9rem + env(safe-area-inset-top));
     --barre: calc(4rem + env(safe-area-inset-bottom));
   }
 }
@@ -56,6 +133,8 @@ html {
   text-size-adjust: 100%;
   scrollbar-color: var(--or-sombre) var(--laque);
   scrollbar-gutter: stable;
+  /* au clavier, rien ne s’arrête sous la barre du bas */
+  scroll-padding-bottom: var(--barre);
 }
 
 /* Pendant le chargement de l’accueil, la page attend en haut */
@@ -217,4 +296,53 @@ svg {
 
 .evitement:focus-visible {
   translate: none;
+}
+
+/* Page introuvable. Ici et non dans son propre fichier : Next le préchargerait, pour rien, avec chaque page */
+.introuvable {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 2.5rem;
+  min-height: 100svh;
+  padding: 4rem var(--marge);
+  overflow: hidden;
+}
+
+.introuvable h1 {
+  max-width: 14em;
+  margin-bottom: 2rem;
+  font: 600 clamp(2.25rem, 5vw, 4.5rem) / 1.1 var(--serif);
+  text-wrap: balance;
+}
+
+.introuvable .branche {
+  width: min(22rem, 60vw);
+  color: var(--or);
+}
+
+.introuvable .olive {
+  position: absolute;
+  right: 12vw;
+  bottom: 2.5rem;
+  width: 4.5rem;
+  color: var(--or);
+  animation: choir 1.1s cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+
+@keyframes choir {
+  0% {
+    transform: translate(-6rem, -90vh) rotate(-300deg);
+  }
+  72% {
+    transform: translate(-1.2rem, 0) rotate(-60deg);
+    animation-timing-function: ease-out;
+  }
+  84% {
+    transform: translate(-0.5rem, -1.6rem) rotate(-24deg);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
 }

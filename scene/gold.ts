@@ -27,6 +27,12 @@ export interface GoldOptions {
   envMapIntensity?: number;
 }
 
+/**
+ * Au bord d’un volume, le lissage lit la normale hors du triangle, là où elle regarde ailleurs : des points blancs
+ * clignotent sur la silhouette. `centroid` la fait lire à l’intérieur.
+ */
+const centroid = (chunk: "normal_pars_vertex" | "normal_pars_fragment") => THREE.ShaderChunk[chunk].replace(/\bvarying\b/g, "centroid varying");
+
 /** Dorure progressive : tant que `value` n’a pas atteint la zone, l’objet reste en laque noire. */
 export interface GildUniform {
   value: number;
@@ -56,12 +62,23 @@ export class GoldFactory {
       shader.uniforms.uFoilRepeat = { value: repeat };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nuniform float uFoilRepeat;")
+        .replace("#include <normal_pars_vertex>", centroid("normal_pars_vertex"))
         .replace("#include <uv_vertex>", "#include <uv_vertex>\nvNormalMapUv *= uFoilRepeat;\nvRoughnessMapUv *= uFoilRepeat;");
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-         diffuseColor.rgb *= texelRoughness.r;`,
-      );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <normal_pars_fragment>", centroid("normal_pars_fragment"))
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+           diffuseColor.rgb *= texelRoughness.r;`,
+        )
+        .replace(
+          "#include <lights_fragment_maps>",
+          // vu par la tranche, l’or ne renvoie plus rien : ce qui y brillerait encore n’est que du bruit
+          `#include <lights_fragment_maps>
+           float silhouette = smoothstep(.0, .15, min(dot(nonPerturbedNormal, geometryViewDir), dot(geometryNormal, geometryViewDir)));
+           radiance *= silhouette;
+           reflectedLight.directSpecular *= silhouette;`,
+        );
     };
     this.cache.push(material);
     return material;
@@ -98,7 +115,7 @@ export class GoldFactory {
            float gd = mix(-.55, 1.12, uGild) - gx * .92 + gn - .12;
            float gilded = smoothstep(.0, .012, gd);
            gildEdge = smoothstep(-.002, .004, gd) * (1. - smoothstep(.004, .022, gd));
-           diffuseColor.rgb = mix(vec3(.010, .012, .024), diffuseColor.rgb, gilded);
+           diffuseColor.rgb = mix(vec3(.0125, .0119, .0112), diffuseColor.rgb, gilded);
            metalnessFactor = mix(.0, metalnessFactor, gilded);
            roughnessFactor = mix(.16, roughnessFactor, gilded);`,
         )
@@ -113,7 +130,7 @@ export class GoldFactory {
   }
 
   /** Laque noire : le fond de l’enseigne, les points de l’olive. */
-  lacquer(color: THREE.ColorRepresentation = 0x05070f, roughness = 0.18): THREE.MeshPhysicalMaterial {
+  lacquer(color: THREE.ColorRepresentation = 0x070706, roughness = 0.18): THREE.MeshPhysicalMaterial {
     const material = new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness, clearcoat: 1, clearcoatRoughness: 0.08 });
     this.cache.push(material);
     return material;
@@ -128,5 +145,6 @@ export class GoldFactory {
 
   dispose() {
     this.cache.forEach((m) => m.dispose());
+    this.foil.dispose();
   }
 }

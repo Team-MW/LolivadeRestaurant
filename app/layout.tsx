@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { urlSite } from "@/content/infos";
+import { description, urlSite } from "@/content/infos";
 import { restaurant } from "@/content/restaurant";
 import { textes } from "@/content/textes";
 import { alegreya, garamond } from "./polices";
@@ -8,16 +8,17 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(urlSite),
   title: { default: textes.titreSite, template: `%s, ${restaurant.nom}` },
-  description: textes.description,
+  description,
   applicationName: restaurant.nom,
   alternates: { canonical: "/" },
-  openGraph: { type: "website", locale: "fr_FR", siteName: restaurant.nom, title: textes.titreSite, description: textes.description, url: "/" },
-  twitter: { card: "summary_large_image", title: textes.titreSite, description: textes.description },
+  // titre et description de partage : ceux de chaque page, repris par Next
+  openGraph: { type: "website", locale: "fr_FR", siteName: restaurant.nom },
+  twitter: { card: "summary_large_image" },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#060814",
+  themeColor: "#000000",
   colorScheme: "dark",
   viewportFit: "cover",
 };

@@ -13,7 +13,7 @@ export function Venir() {
     <section id="venir" className={styles.venir} data-fond="nuit">
       <Decor nom="venir" />
       <div className={styles.texte}>
-        <Titre em={2.75}>{textes.venir.titre}</Titre>
+        <Titre em={textes.venir.em}>{textes.venir.titre}</Titre>
         <div className={styles.infos}>
           <div className={styles.coordonnees}>
             <div>

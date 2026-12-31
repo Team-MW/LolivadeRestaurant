@@ -2,7 +2,7 @@
 
 import Lenis from "lenis";
 import { useEffect, useRef, useState } from "react";
-import { allerA, utiliserLenis } from "@/lib/defilement";
+import { allerA, figer, utiliserLenis } from "@/lib/defilement";
 import { type Layout, SECTIONS, type SectionName, Stage } from "@/scene/stage";
 import styles from "./experience.module.css";
 import { OliveRoulante } from "./olive-roulante";
@@ -15,6 +15,7 @@ const etat = (valeur: keyof typeof ETATS) => (document.documentElement.dataset.s
 function carteGraphique() {
   try {
     const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    // rendu tout de suite : un téléphone n’en accorde que quelques-uns à la fois
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
     return !!gl;
   } catch {
@@ -28,8 +29,10 @@ const INTERACTIF = "a, button, select, input, textarea, label";
 const SAUT = 680;
 /** Au-delà, la page se laisse parcourir même si la scène n’est pas prête… */
 const RETENUE = 4000;
-/** …et au-delà, des images fixes la remplacent. */
-const PATIENCE = 10000;
+/** …et au-delà, des images fixes la remplacent en attendant. */
+const PATIENCE = 9000;
+/** Appareil trop lent, ou simplement débordé à cet instant ? On lui redonne sa chance après ces délais. */
+const REPRISES = [6000, 20000];
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -74,8 +77,9 @@ export function Experience() {
       "click",
       (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-        const lien = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="#"]');
+        const lien = (event.target as Element).closest?.("a");
         if (!lien) return;
+        if (!lien.getAttribute("href")?.startsWith("#")) return figer();
         event.preventDefault();
         if (allerA(lien.hash)) window.history.pushState(null, "", lien.hash === "#accueil" ? window.location.pathname : lien.hash);
       },
@@ -84,7 +88,11 @@ export function Experience() {
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !carteGraphique()) {
       etat("fixe");
-      return () => fin.abort();
+      racine.toggleAttribute("data-courte", true);
+      return () => {
+        fin.abort();
+        racine.removeAttribute("data-courte");
+      };
     }
 
     let stage: Stage | null = null;
@@ -130,6 +138,8 @@ export function Experience() {
         onLanding: () => racine.toggleAttribute("data-posee", true),
         onGround: (y) => {
           if (!ligne) return;
+          // l’entrée en scène est jouée : ensuite, elle s’en va et revient sans délai
+          if (y === null && "posee" in racine.dataset) ligne.style.transition = "none";
           ligne.style.visibility = y === null ? "hidden" : "";
           if (y !== null) ligne.style.transform = `translate3d(0, ${(y - sol).toFixed(1)}px, 0)`;
         },
@@ -139,9 +149,13 @@ export function Experience() {
         if (!stage) return;
         const layout = {} as Layout;
         for (const nom of SECTIONS) {
-          const rect = document.getElementById(nom)?.getBoundingClientRect();
-          if (!rect) return;
-          layout[nom as SectionName] = { top: rect.top + window.scrollY, height: rect.height };
+          const section = document.getElementById(nom);
+          if (!section) return;
+          const { top, height } = section.getBoundingClientRect();
+          const panneau = section.querySelector("[data-panneau]");
+          const titre = panneau?.querySelector("[data-dore]");
+          const text = panneau && titre ? (titre.getBoundingClientRect().top - panneau.getBoundingClientRect().top) / window.innerHeight : 1;
+          layout[nom as SectionName] = { top: top + window.scrollY, height, text };
         }
         stage.setLayout(layout);
         stage.resize();
@@ -186,26 +200,46 @@ export function Experience() {
       const fil = branche.x - (attente?.getBoundingClientRect().left ?? 0);
       const depart = fil * 0.12;
       const avancer = (part: number) => olive?.rouler(depart + (fil - depart) * part * 0.9, 900);
-      const pret = await Promise.race([stage.prepare(avancer), patienter(PATIENCE).then(() => false)]);
+      const ceder = () => {
+        etat("fixe");
+        liberer();
+      };
+      let pret = false;
+      patienter(PATIENCE).then(() => pret || signal.aborted || ceder());
+      const possible = await stage.prepare(avancer);
       await aLEcran();
       if (signal.aborted) return;
       // l’olive finit sa course pendant que la scène se règle sur l’appareil
-      const [fluide] = await Promise.all([pret && stage.tune(), olive?.rouler(fil, 520)]);
+      let [fluide] = await Promise.all([possible && stage.tune(), olive?.rouler(fil, 520)]);
+      for (const delai of possible ? REPRISES : []) {
+        if (fluide || signal.aborted) break;
+        ceder();
+        await patienter(delai);
+        fluide = await stage.tune();
+      }
+      pret = true;
       if (signal.aborted) return;
       if (!fluide) throw new Error("appareil trop lent pour l’animation");
 
-      const saut = olive && enHaut() ? SAUT : 0;
-      if (saut) olive?.bondir(stage.oliveOnScreen(), saut);
-      stage.open(saut / 1000);
-      etat("prete");
-      await pause(saut);
-      if (!signal.aborted) liberer();
+      if (olive && racine.dataset.scene === "attente" && enHaut()) {
+        olive.bondir(stage.oliveOnScreen(), SAUT);
+        stage.open(SAUT / 1000);
+        etat("prete");
+        await pause(SAUT);
+        if (!signal.aborted) liberer();
+      } else {
+        // en milieu de page, ou après les images fixes : tout est déjà en place
+        racine.toggleAttribute("data-posee", true);
+        stage.open();
+        etat("prete");
+        liberer();
+      }
     };
 
     demarrer().catch((erreur) => {
       if (signal.aborted) return;
       console.warn("Images fixes à la place de la scène 3D :", erreur);
-      stage?.dispose();
+      stage?.dispose(true);
       stage = null;
       racine.removeAttribute("data-attente");
       utiliserLenis(null);

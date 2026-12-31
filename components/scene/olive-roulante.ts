@@ -58,6 +58,8 @@ export class OliveRoulante {
 
   /** Roule jusqu’à `x`, compté depuis le début du fil. */
   rouler(x: number, duree: number): Promise<unknown> {
+    const largeur = this.trace.offsetWidth;
+    if (!largeur) return Promise.resolve(); // les images fixes ont pris la place : plus rien à voir
     const { x: de, angle: depart } = this.ici();
     if (x - de < 1) return this.animations[0]?.finished ?? Promise.resolve();
     const avant = this.animations[0]?.effect?.getComputedTiming().progress;
@@ -74,7 +76,6 @@ export class OliveRoulante {
       precedent = ici;
       images.push({ transform: `translate(${ici}px, ${-hauteur(angle) * this.unite}px) rotate(${angle}rad)` });
     }
-    const largeur = this.trace.offsetWidth;
     const fil = Array.from({ length: 13 }, (_, i) => ({ transform: `scaleX(${position(trajet, i / 12) / largeur})` }));
     this.remplacer([this.jouer(this.olive, images, duree), this.jouer(this.trace, fil, duree)]);
     this.trajet = trajet;

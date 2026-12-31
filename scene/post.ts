@@ -47,25 +47,27 @@ void main(){
 const COMPOSITE = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tMap, tBloom;
-uniform float uBloom, uExposure, uTime, uVignette, uAspect, uShadeAmount;
-uniform vec4 uShade;
+uniform float uBloom, uExposure, uTime, uVignette, uAspect;
+uniform vec4 uShades[2];
+uniform float uShadeAmounts[2];
 vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
 vec3 aces(vec3 c){
   const mat3 I = mat3(.59719,.07600,.02840, .35458,.90834,.13383, .04823,.01566,.83777);
   const mat3 O = mat3(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
   return clamp(O * RRTAndODTFit(I * c * uExposure / .6), 0., 1.);
 }
+float shade(vec4 zone, float amount){ return amount * smoothstep(1., .3, length((vUv - zone.xy) / zone.zw)); }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main(){
   vec3 c = max(texture2D(tMap, vUv).rgb, 0.) + texture2D(tBloom, vUv).rgb * uBloom;
   vec2 q = (vUv - .5) * vec2(min(uAspect, 1.4), 1.);
   c *= 1. - uVignette * smoothstep(.35, 1.05, length(q));
-  c *= 1. - uShadeAmount * smoothstep(1., .3, length((vUv - uShade.xy) / uShade.zw));
+  c *= 1. - max(shade(uShades[0], uShadeAmounts[0]), shade(uShades[1], uShadeAmounts[1]));
   c = aces(c);
   c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));
-  // grain : évite les bandes dans les noirs bleutés
+  // grain : évite les bandes dans les dégradés sombres, mais s’éteint avec la lumière, sans quoi il griserait le noir
   float n = h12(gl_FragCoord.xy + fract(uTime) * 91.7) + h12(gl_FragCoord.xy * 1.7 + fract(uTime) * 37.3) - 1.;
-  c += n * (1.6 / 255.) * (1. + 2. * (1. - smoothstep(.0, .5, c.g)));
+  c += n * min(vec3(1.6 / 255.) * (1. + 2. * (1. - smoothstep(.0, .5, c.g))), c * 1.5);
   gl_FragColor = vec4(c, 1.);
 }`;
 
@@ -73,9 +75,9 @@ void main(){
 export class Post {
   exposure = 1;
   bloom = 0.055;
-  /** Voile sombre derrière un texte : centre et rayons, en fractions de l’image (origine en bas à gauche). */
-  readonly shade = new THREE.Vector4(0.5, 0.5, 1, 1);
-  shadeAmount = 0;
+  /** Voiles sombres derrière les textes, un pour celui qui part et un pour celui qui arrive : centre et rayons, en fractions de l’image. */
+  readonly shades = [new THREE.Vector4(0.5, 0.5, 1, 1), new THREE.Vector4(0.5, 0.5, 1, 1)] as const;
+  readonly shadeAmounts = [0, 0];
   private readonly main: THREE.WebGLRenderTarget;
   private readonly down: THREE.WebGLRenderTarget[] = [];
   private readonly up: THREE.WebGLRenderTarget[] = [];
@@ -99,7 +101,7 @@ export class Post {
     this.downMat = make({ tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, DOWN);
     this.upMat = make({ tMap: { value: null }, tBase: { value: null }, uTexel: { value: new THREE.Vector2() }, uMix: { value: 1 } }, UP);
     this.outMat = make(
-      { tMap: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uExposure: { value: 1 }, uTime: { value: 0 }, uVignette: { value: 0.35 }, uAspect: { value: 1 }, uShade: { value: this.shade }, uShadeAmount: { value: 0 } },
+      { tMap: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uExposure: { value: 1 }, uTime: { value: 0 }, uVignette: { value: 0.35 }, uAspect: { value: 1 }, uShades: { value: this.shades }, uShadeAmounts: { value: this.shadeAmounts } },
       COMPOSITE,
     );
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outMat);
@@ -172,7 +174,6 @@ export class Post {
     o.uBloom.value = this.bloom;
     o.uExposure.value = this.exposure;
     o.uTime.value = time;
-    o.uShadeAmount.value = this.shadeAmount;
     this.pass(this.outMat, null);
     renderer.autoClear = autoClear;
   }
